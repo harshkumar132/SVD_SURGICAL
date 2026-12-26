@@ -9,6 +9,7 @@ router = APIRouter(prefix="/api/auth", tags=["Auth"])
 ALLOWED_ADMIN_EMAILS = {
     "harshrohra573@gmail.com",
     "hk8483641@gmail.com",
+    "svdmedicos@gmail.com"
 }
 
 
