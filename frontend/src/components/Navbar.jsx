@@ -3,8 +3,9 @@ import { ShoppingCart } from "lucide-react";
 import { useStore } from "../context/StoreContext";
 
 export default function Navbar() {
-  const { cart, settings } = useStore();
+  const { cart, settings, token } = useStore();
   const count = cart.reduce((s, i) => s + i.qty, 0);
+
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 py-3">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
@@ -15,7 +16,7 @@ export default function Navbar() {
           <Link to="/brands">Brands</Link>
           <Link to="/about">About</Link>
           <Link to="/contact">Contact</Link>
-          <Link to="/admin" className="text-teal-700">Admin</Link>
+          {token && <Link to="/admin" className="text-teal-700 font-semibold">Admin</Link>}
         </nav>
         <Link to="/cart" className="flex items-center gap-2 bg-slate-100 px-3 py-2 rounded-xl text-sm font-semibold">
           <ShoppingCart className="w-4 h-4 text-teal-700" /> {count}

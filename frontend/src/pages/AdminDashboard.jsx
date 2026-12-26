@@ -43,8 +43,8 @@ function compressImageToDataUrl(file, maxWidth = 800, quality = 0.78) {
 
 export default function AdminDashboard() {
   const { token, setToken, settings } = useStore();
-  const [email, setEmail] = useState("admin@medcoresurgical.com");
-  const [password, setPassword] = useState("admin123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
 
   const [tab, setTab] = useState("products"); // overview | products | inventory | orders
