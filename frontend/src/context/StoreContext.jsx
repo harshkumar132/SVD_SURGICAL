@@ -5,7 +5,7 @@ const StoreContext = createContext(null);
 
 export function StoreProvider({ children }) {
   const [cart, setCart] = useState([]);
-  const [settings, setSettings] = useState({ shop_name: "MedCore Surgical", currency: "PKR", delivery_fee: 350, free_delivery_min: 15000, whatsapp: "923005550192" });
+  const [settings, setSettings] = useState({ shop_name: "SVD SURGICAL", currency: "PKR", delivery_fee: 350, free_delivery_min: 15000, whatsapp: "923005550192" });
   const [token, setToken] = useState(localStorage.getItem("admin_token") || "");
 
   useEffect(() => {
