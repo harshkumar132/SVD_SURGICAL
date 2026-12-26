@@ -82,3 +82,12 @@ class ShopSettingsUpdate(BaseModel):
     delivery_time: str = "2-4 working days"
     low_stock_threshold: int = 10
     payment_methods: List[PaymentMethod] = []
+
+class BrandCreate(BaseModel):
+    name: str = Field(..., min_length=2)
+
+
+class AdminUserCreate(BaseModel):
+    name: str = Field(..., min_length=2)
+    email: str = Field(..., min_length=5)
+    password: str = Field(..., min_length=6)

@@ -136,3 +136,29 @@ async def delete_product(product_id: str):
     db = get_db()
     await db.products.delete_one({"_id": ObjectId(product_id)})
     return {"deleted": True}
+
+from ..schemas import BrandCreate
+
+
+@router.get("/brands")
+async def list_brands():
+    db = get_db()
+    docs = await db.brands.find().sort("name", 1).to_list(200)
+    return [serialize(d) for d in docs]
+
+
+@router.post("/brands", dependencies=[Depends(get_current_admin)])
+async def create_brand(payload: BrandCreate):
+    db = get_db()
+    name = payload.name.strip()
+    if await db.brands.find_one({"name": {"$regex": f"^{name}$", "$options": "i"}}):
+        raise HTTPException(status_code=400, detail="Brand already exists")
+    res = await db.brands.insert_one({"name": name})
+    return serialize(await db.brands.find_one({"_id": res.inserted_id}))
+
+
+@router.delete("/brands/{brand_id}", dependencies=[Depends(get_current_admin)])
+async def delete_brand(brand_id: str):
+    db = get_db()
+    await db.brands.delete_one({"_id": ObjectId(brand_id)})
+    return {"deleted": True}

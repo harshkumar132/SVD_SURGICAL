@@ -111,3 +111,76 @@ async def export_orders_csv():
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=surgical_shop_sales_report.csv"},
     )
+
+
+from fastapi import HTTPException
+from ..schemas import AdminUserCreate
+from ..security import hash_password
+
+
+def extract_city(order: dict) -> str:
+    if order.get("city"):
+        return str(order["city"]).strip().title()
+    addr = str(order.get("address") or "")
+    parts = [p.strip() for p in addr.split(",") if p.strip()]
+    return parts[-1].title() if parts else "Unknown"
+
+
+@router.get("/admin/reports/analytics", dependencies=[Depends(get_current_admin)])
+async def sales_analytics():
+    db = get_db()
+    orders = await db.orders.find({"status": {"$ne": "Cancelled"}}).to_list(5000)
+
+    monthly: dict[str, dict] = {}
+    cities: dict[str, dict] = {}
+
+    for o in orders:
+        month = str(o.get("created_at", ""))[:7] or "Unknown"
+        total = float(o.get("total", 0))
+        if month not in monthly:
+            monthly[month] = {"month": month, "revenue": 0.0, "orders": 0}
+        monthly[month]["revenue"] += total
+        monthly[month]["orders"] += 1
+
+        city = extract_city(o)
+        if city not in cities:
+            cities[city] = {"city": city, "revenue": 0.0, "orders": 0}
+        cities[city]["revenue"] += total
+        cities[city]["orders"] += 1
+
+    return {
+        "monthly_sales": sorted(monthly.values(), key=lambda x: x["month"]),
+        "city_sales": sorted(cities.values(), key=lambda x: x["revenue"], reverse=True),
+    }
+
+
+@router.get("/admin/users", dependencies=[Depends(get_current_admin)])
+async def list_admin_users():
+    db = get_db()
+    docs = await db.users.find({"role": "admin"}, {"password_hash": 0}).to_list(100)
+    return [serialize(d) for d in docs]
+
+
+@router.post("/admin/users", dependencies=[Depends(get_current_admin)])
+async def create_admin_user(payload: AdminUserCreate):
+    db = get_db()
+    email = payload.email.lower().strip()
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(status_code=400, detail="Admin email already exists")
+    res = await db.users.insert_one({
+        "name": payload.name.strip(),
+        "email": email,
+        "role": "admin",
+        "password_hash": hash_password(payload.password),
+    })
+    doc = await db.users.find_one({"_id": res.inserted_id}, {"password_hash": 0})
+    return serialize(doc)
+
+
+@router.delete("/admin/users/{user_id}", dependencies=[Depends(get_current_admin)])
+async def delete_admin_user(user_id: str):
+    db = get_db()
+    if await db.users.count_documents({"role": "admin"}) <= 1:
+        raise HTTPException(status_code=400, detail="Cannot delete the last admin account")
+    await db.users.delete_one({"_id": ObjectId(user_id)})
+    return {"deleted": True}
