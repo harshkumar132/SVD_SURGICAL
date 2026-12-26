@@ -21,6 +21,17 @@ export default function ProductsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {products.map(p => (
           <div key={p.id} className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col">
+            {p.images?.[0] ? (
+              <img
+                src={p.images[0]}
+                alt={p.name}
+                className="w-full h-44 object-cover rounded-xl mb-3 bg-slate-100"
+              />
+            ) : (
+              <div className="w-full h-44 rounded-xl mb-3 bg-slate-100 text-slate-400 text-xs flex items-center justify-center">
+                No Image
+              </div>
+            )}
             <div className="text-xs text-teal-700 font-semibold">{p.brand} • {p.model}</div>
             <div className="font-semibold text-sm my-1">{p.name}</div>
             <p className="text-xs text-slate-500 mb-3 flex-1">{p.short_desc}</p>
