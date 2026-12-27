@@ -61,7 +61,7 @@ function getOrderCity(o) {
 }
 
 export default function AdminDashboard() {
-  const { token, setToken, settings } = useStore();
+  const { token, setToken, settings, setSettings } = useStore();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -74,6 +74,22 @@ export default function AdminDashboard() {
   const [orders, setOrders] = useState([]);
   const [admins, setAdmins] = useState([]);
   const [analytics, setAnalytics] = useState({ monthly_sales: [], city_sales: [] });
+
+  // Shop settings (inside component!)
+  const [shopForm, setShopForm] = useState({
+    shop_name: "SVD Surgical",
+    tagline: "Precision Medical & Surgical Supplies",
+    phone: "03161397481",
+    whatsapp: "923161397481",
+    email: "harshrohra573@gmail.com",
+    address: "",
+    currency: "PKR",
+    delivery_fee: 200,
+    free_delivery_min: 15000,
+    delivery_time: "2-4 working days nationwide",
+    low_stock_threshold: 10,
+    payment_methods: [],
+  });
 
   // Order filters
   const [cityFilter, setCityFilter] = useState("all");
@@ -97,7 +113,7 @@ export default function AdminDashboard() {
 
   async function loadAll() {
     try {
-      const [sumData, catData, brandData, prodData, ordData, adminData, analData] = await Promise.all([
+      const [sumData, catData, brandData, prodData, ordData, adminData, analData, settingsData] = await Promise.all([
         apiRequest("/admin/dashboard", { auth: true }),
         apiRequest("/categories"),
         apiRequest("/brands").catch(() => []),
@@ -105,6 +121,7 @@ export default function AdminDashboard() {
         apiRequest("/orders", { auth: true }),
         apiRequest("/admin/users", { auth: true }).catch(() => []),
         apiRequest("/admin/reports/analytics", { auth: true }).catch(() => ({ monthly_sales: [], city_sales: [] })),
+        apiRequest("/settings").catch(() => null),
       ]);
       setSummary(sumData);
       setCategories(catData);
@@ -113,6 +130,9 @@ export default function AdminDashboard() {
       setOrders(ordData);
       setAdmins(adminData);
       setAnalytics(analData);
+      if (settingsData?.shop_name) {
+        setShopForm((f) => ({ ...f, ...settingsData }));
+      }
       setForm((f) => ({
         ...f,
         category_id: f.category_id || catData[0]?.id || "",
@@ -146,6 +166,29 @@ export default function AdminDashboard() {
   function logout() {
     localStorage.removeItem("admin_token");
     setToken("");
+  }
+
+  async function saveSettings(e) {
+    e.preventDefault();
+    try {
+      const cleanWa = String(shopForm.whatsapp || "").replace(/\D/g, "");
+      const updated = await apiRequest("/settings", {
+        method: "PUT",
+        auth: true,
+        body: {
+          ...shopForm,
+          whatsapp: cleanWa,
+          delivery_fee: Number(shopForm.delivery_fee) || 0,
+          free_delivery_min: Number(shopForm.free_delivery_min) || 0,
+          low_stock_threshold: Number(shopForm.low_stock_threshold) || 10,
+        },
+      });
+      setShopForm((f) => ({ ...f, ...updated }));
+      if (setSettings) setSettings(updated);
+      notify("Settings saved! Live website updated.");
+    } catch (err) {
+      notify("Error: " + err.message);
+    }
   }
 
   async function handleImagePick(e) {
@@ -310,6 +353,7 @@ export default function AdminDashboard() {
             ["orders", `Orders (${orders.length})`],
             ["graphs", "Graphs"],
             ["admins", "Admins"],
+            ["settings", "Settings"],
           ].map(([id, label]) => (
             <button key={id} onClick={() => setTab(id)} className={`px-3 py-2 rounded-xl text-xs font-semibold ${tab === id ? "bg-teal-600 text-white" : "bg-white border border-slate-200 text-slate-700"}`}>
               {label}
@@ -498,7 +542,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* GRAPHS (MONTHLY SALES + CITIES PIE CHART) */}
+      {/* GRAPHS */}
       {tab === "graphs" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-white border rounded-2xl p-5">
@@ -556,6 +600,50 @@ export default function AdminDashboard() {
             </table>
           </div>
         </div>
+      )}
+
+      {/* SETTINGS (EDIT WHATSAPP, EMAIL, SHOP INFO ANYTIME) */}
+      {tab === "settings" && (
+        <form onSubmit={saveSettings} className="bg-white border border-slate-200 rounded-2xl p-6 max-w-2xl space-y-4">
+          <h2 className="font-bold text-lg text-slate-900">Store Contact &amp; Verification Settings</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Shop Name</label>
+              <input value={shopForm.shop_name} onChange={(e) => setShopForm({ ...shopForm, shop_name: e.target.value })} className="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Currency</label>
+              <input value={shopForm.currency} onChange={(e) => setShopForm({ ...shopForm, currency: e.target.value })} className="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Phone Number</label>
+              <input value={shopForm.phone} onChange={(e) => setShopForm({ ...shopForm, phone: e.target.value })} className="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">WhatsApp Number (92... format)</label>
+              <input value={shopForm.whatsapp} onChange={(e) => setShopForm({ ...shopForm, whatsapp: e.target.value })} placeholder="923161397481" className="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Verification / Contact Email</label>
+              <input type="email" value={shopForm.email} onChange={(e) => setShopForm({ ...shopForm, email: e.target.value })} className="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Flat Shipping Fee</label>
+              <input type="number" value={shopForm.delivery_fee} onChange={(e) => setShopForm({ ...shopForm, delivery_fee: e.target.value })} className="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Free Delivery Min</label>
+              <input type="number" value={shopForm.free_delivery_min} onChange={(e) => setShopForm({ ...shopForm, free_delivery_min: e.target.value })} className="w-full border rounded-xl px-3 py-2" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Shop Address</label>
+              <input value={shopForm.address} onChange={(e) => setShopForm({ ...shopForm, address: e.target.value })} className="w-full border rounded-xl px-3 py-2" />
+            </div>
+          </div>
+          <button className="bg-teal-600 hover:bg-teal-700 text-white font-semibold px-6 py-2.5 rounded-xl text-sm">
+            Save Settings
+          </button>
+        </form>
       )}
     </div>
   );
