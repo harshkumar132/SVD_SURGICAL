@@ -41,8 +41,10 @@ class OrderItem(BaseModel):
 
 class OrderCreate(BaseModel):
     customer_name: str = Field(..., min_length=2)
+    email: Optional[str] = ""
     phone: str = Field(..., min_length=6)
     address: str = Field(..., min_length=5)
+    city: Optional[str] = ""
     payment_method: str = "Cash on Delivery (COD)"
     notes: str = ""
     source: str = "Checkout"

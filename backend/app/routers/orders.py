@@ -1,4 +1,7 @@
+import os
+import smtplib
 from datetime import datetime, timezone
+from email.message import EmailMessage
 from urllib.parse import quote
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -14,11 +17,66 @@ def serialize(doc: dict) -> dict:
     return doc
 
 
+def send_order_emails(shop_settings: dict, order: dict) -> bool:
+    email_user = os.getenv("EMAIL_USER", "").strip()
+    email_pass = os.getenv("EMAIL_APP_PASSWORD", "").strip()
+    if not email_user or not email_pass:
+        return False
+
+    shop_name = shop_settings.get("shop_name", "SVD Surgical")
+    currency = shop_settings.get("currency", "PKR")
+    admin_email = (shop_settings.get("email") or email_user).strip()
+    customer_email = (order.get("email") or "").strip()
+
+    item_lines = "\n".join(
+        f"- {it['name']} x{it['qty']} = {currency} {it['qty'] * it['unit_price']:,.0f}"
+        for it in order["items"]
+    )
+    body = (
+        f"Assalam-o-Alaikum {order['customer_name']},\n\n"
+        f"Thank you for your order with {shop_name}!\n"
+        f"Order ID: {order['order_id']}\n"
+        f"Status: {order['status']}\n\n"
+        f"Items:\n{item_lines}\n\n"
+        f"Subtotal: {currency} {order['subtotal']:,.0f}\n"
+        f"Delivery: {'FREE' if order['delivery_fee'] == 0 else f'{currency} {order[\"delivery_fee\"]:,.0f}'}\n"
+        f"Total Bill: {currency} {order['total']:,.0f}\n"
+        f"Payment Method: {order['payment_method']}\n\n"
+        f"Delivery Address:\n{order['address']}\n"
+        f"Phone: {order['phone']}\n\n"
+        f"For support, contact us at {shop_settings.get('phone', '03161397481')} or {admin_email}.\n"
+    )
+
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as smtp:
+            smtp.login(email_user, email_pass)
+
+            if customer_email and "@" in customer_email:
+                cust_msg = EmailMessage()
+                cust_msg["Subject"] = f"Order Confirmed: {order['order_id']} - {shop_name}"
+                cust_msg["From"] = f"{shop_name} <{email_user}>"
+                cust_msg["To"] = customer_email
+                cust_msg.set_content(body)
+                smtp.send_message(cust_msg)
+
+            if admin_email and "@" in admin_email:
+                adm_msg = EmailMessage()
+                adm_msg["Subject"] = f"New Order Received: {order['order_id']} ({currency} {order['total']:,.0f})"
+                adm_msg["From"] = f"{shop_name} <{email_user}>"
+                adm_msg["To"] = admin_email
+                adm_msg.set_content(body)
+                smtp.send_message(adm_msg)
+        return True
+    except Exception as e:
+        print("Email send error:", e)
+        return False
+
+
 def build_whatsapp_url(shop_settings: dict, order: dict) -> str:
     currency = shop_settings.get("currency", "PKR")
     phone = "".join(ch for ch in str(shop_settings.get("whatsapp", "")) if ch.isdigit())
     lines = [
-        f"Hello *{shop_settings.get('shop_name', 'Surgical Shop')}*!",
+        f"Hello *{shop_settings.get('shop_name', 'SVD Surgical')}*!",
         f"Order ID: *{order['order_id']}*",
         "",
     ]
@@ -28,7 +86,7 @@ def build_whatsapp_url(shop_settings: dict, order: dict) -> str:
     lines.extend([
         "",
         f"Subtotal: {currency} {order['subtotal']:,.0f}",
-        f"Delivery: {'FREE' if order['delivery_fee'] == 0 else f'{currency} {order["delivery_fee"]:,.0f}'}",
+        f"Delivery: {'FREE' if order['delivery_fee'] == 0 else f'{currency} {order[\"delivery_fee\"]:,.0f}'}",
         f"*Total Bill: {currency} {order['total']:,.0f}*",
         "",
         f"Name: {order['customer_name']}",
@@ -45,11 +103,13 @@ def build_whatsapp_url(shop_settings: dict, order: dict) -> str:
 async def create_order(payload: OrderCreate):
     db = get_db()
     shop_settings = await db.settings.find_one({"key": "main"}) or {
-        "shop_name": "MedCore Surgical",
+        "shop_name": "SVD Surgical",
         "currency": "PKR",
-        "delivery_fee": 350,
+        "delivery_fee": 200,
         "free_delivery_min": 15000,
-        "whatsapp": "923005550192",
+        "whatsapp": "923161397481",
+        "phone": "03161397481",
+        "email": "harshrohra573@gmail.com",
     }
 
     order_items = []
@@ -70,15 +130,17 @@ async def create_order(payload: OrderCreate):
             "unit_price": unit_price,
         })
 
-    delivery_fee = 0.0 if subtotal >= shop_settings.get("free_delivery_min", 15000) else float(shop_settings.get("delivery_fee", 350))
+    delivery_fee = 0.0 if subtotal >= shop_settings.get("free_delivery_min", 15000) else float(shop_settings.get("delivery_fee", 200))
     count = await db.orders.count_documents({})
     order_id = f"ORD-{1001 + count}"
 
     doc = {
         "order_id": order_id,
         "customer_name": payload.customer_name,
+        "email": (payload.email or "").strip(),
         "phone": payload.phone,
         "address": payload.address,
+        "city": (payload.city or "").strip(),
         "payment_method": payload.payment_method,
         "notes": payload.notes,
         "source": payload.source,
@@ -100,6 +162,7 @@ async def create_order(payload: OrderCreate):
 
     doc["id"] = str(res.inserted_id)
     doc.pop("_id", None)
+    doc["email_sent"] = send_order_emails(shop_settings, doc)
     doc["whatsapp_url"] = build_whatsapp_url(shop_settings, doc)
     return doc
 
