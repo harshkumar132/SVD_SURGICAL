@@ -11,6 +11,7 @@ export default function CartCheckoutPage() {
     newsletter: true,
     country: "Pakistan",
     first_name: "",
+
     last_name: "",
     address: "",
     city: "",
@@ -457,7 +458,7 @@ export default function CartCheckoutPage() {
                 </span>
               </div>
             </div>
-          $env:MONGODB_URI="mongodb+srv://svd_surgical:Gc6aF5TR8YxhJYV@cluster0.tbfgqvc.mongodb.net/?retryWrites=true&w=majority"</div>
+         </div>
         )}
       </aside>
     </div>
