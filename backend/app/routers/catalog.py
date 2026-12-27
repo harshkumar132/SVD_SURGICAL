@@ -1,9 +1,10 @@
+import re
 from datetime import datetime, timezone
 from typing import Optional
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query
 from ..database import get_db
-from ..schemas import CategoryCreate, ProductCreate, StockUpdate
+from ..schemas import BrandCreate, CategoryCreate, ProductCreate, StockUpdate
 from ..security import get_current_admin
 
 router = APIRouter(prefix="/api", tags=["Catalog"])
@@ -137,8 +138,6 @@ async def delete_product(product_id: str):
     await db.products.delete_one({"_id": ObjectId(product_id)})
     return {"deleted": True}
 
-from ..schemas import BrandCreate
-
 
 @router.get("/brands")
 async def list_brands():
@@ -151,10 +150,26 @@ async def list_brands():
 async def create_brand(payload: BrandCreate):
     db = get_db()
     name = payload.name.strip()
-    if await db.brands.find_one({"name": {"$regex": f"^{name}$", "$options": "i"}}):
+    description = (payload.description or "").strip()
+    if await db.brands.find_one({"name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}}):
         raise HTTPException(status_code=400, detail="Brand already exists")
-    res = await db.brands.insert_one({"name": name})
+    res = await db.brands.insert_one({"name": name, "description": description})
     return serialize(await db.brands.find_one({"_id": res.inserted_id}))
+
+
+@router.put("/brands/{brand_id}", dependencies=[Depends(get_current_admin)])
+async def update_brand(brand_id: str, payload: BrandCreate):
+    db = get_db()
+    name = payload.name.strip()
+    description = (payload.description or "").strip()
+    await db.brands.update_one(
+        {"_id": ObjectId(brand_id)},
+        {"$set": {"name": name, "description": description}},
+    )
+    doc = await db.brands.find_one({"_id": ObjectId(brand_id)})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Brand not found")
+    return serialize(doc)
 
 
 @router.delete("/brands/{brand_id}", dependencies=[Depends(get_current_admin)])

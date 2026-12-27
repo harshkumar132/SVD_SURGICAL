@@ -84,7 +84,8 @@ class ShopSettingsUpdate(BaseModel):
     payment_methods: List[PaymentMethod] = []
 
 class BrandCreate(BaseModel):
-    name: str = Field(..., min_length=2)
+    name: str = Field(..., min_length=1)
+    description: str = ""
 
 
 class AdminUserCreate(BaseModel):
