@@ -17,6 +17,12 @@ def serialize(doc: dict) -> dict:
     return doc
 
 
+def format_delivery(currency: str, fee: float) -> str:
+    if not fee or float(fee) == 0:
+        return "FREE"
+    return f"{currency} {float(fee):,.0f}"
+
+
 def send_order_emails(shop_settings: dict, order: dict) -> bool:
     email_user = os.getenv("EMAIL_USER", "").strip()
     email_pass = os.getenv("EMAIL_APP_PASSWORD", "").strip()
@@ -27,6 +33,7 @@ def send_order_emails(shop_settings: dict, order: dict) -> bool:
     currency = shop_settings.get("currency", "PKR")
     admin_email = (shop_settings.get("email") or email_user).strip()
     customer_email = (order.get("email") or "").strip()
+    delivery_text = format_delivery(currency, order["delivery_fee"])
 
     item_lines = "\n".join(
         f"- {it['name']} x{it['qty']} = {currency} {it['qty'] * it['unit_price']:,.0f}"
@@ -39,7 +46,7 @@ def send_order_emails(shop_settings: dict, order: dict) -> bool:
         f"Status: {order['status']}\n\n"
         f"Items:\n{item_lines}\n\n"
         f"Subtotal: {currency} {order['subtotal']:,.0f}\n"
-        f"Delivery: {'FREE' if order['delivery_fee'] == 0 else f'{currency} {order[\"delivery_fee\"]:,.0f}'}\n"
+        f"Delivery: {delivery_text}\n"
         f"Total Bill: {currency} {order['total']:,.0f}\n"
         f"Payment Method: {order['payment_method']}\n\n"
         f"Delivery Address:\n{order['address']}\n"
@@ -75,6 +82,7 @@ def send_order_emails(shop_settings: dict, order: dict) -> bool:
 def build_whatsapp_url(shop_settings: dict, order: dict) -> str:
     currency = shop_settings.get("currency", "PKR")
     phone = "".join(ch for ch in str(shop_settings.get("whatsapp", "")) if ch.isdigit())
+    delivery_text = format_delivery(currency, order["delivery_fee"])
     lines = [
         f"Hello *{shop_settings.get('shop_name', 'SVD Surgical')}*!",
         f"Order ID: *{order['order_id']}*",
@@ -82,11 +90,13 @@ def build_whatsapp_url(shop_settings: dict, order: dict) -> str:
     ]
     for idx, it in enumerate(order["items"], start=1):
         lines.append(f"{idx}. *{it['name']}* (Model: {it['model']})")
-        lines.append(f"   Qty: {it['qty']} x {currency} {it['unit_price']:,.0f} = {currency} {it['qty'] * it['unit_price']:,.0f}")
+        lines.append(
+            f"   Qty: {it['qty']} x {currency} {it['unit_price']:,.0f} = {currency} {it['qty'] * it['unit_price']:,.0f}"
+        )
     lines.extend([
         "",
         f"Subtotal: {currency} {order['subtotal']:,.0f}",
-        f"Delivery: {'FREE' if order['delivery_fee'] == 0 else f'{currency} {order[\"delivery_fee\"]:,.0f}'}",
+        f"Delivery: {delivery_text}",
         f"*Total Bill: {currency} {order['total']:,.0f}*",
         "",
         f"Name: {order['customer_name']}",
@@ -96,7 +106,8 @@ def build_whatsapp_url(shop_settings: dict, order: dict) -> str:
     ])
     if order.get("notes"):
         lines.append(f"Notes: {order['notes']}")
-    return f"https://wa.me/{phone}?text={quote('\n'.join(lines))}"
+    message = "\n".join(lines)
+    return f"https://wa.me/{phone}?text={quote(message)}"
 
 
 @router.post("")
@@ -120,7 +131,11 @@ async def create_order(payload: OrderCreate):
             raise HTTPException(status_code=404, detail=f"Product {item.product_id} not found")
         if prod["stock"] < item.qty:
             raise HTTPException(status_code=400, detail=f"Insufficient stock for {prod['name']}")
-        unit_price = prod.get("discount_price") if prod.get("discount_price") and prod["discount_price"] < prod["price"] else prod["price"]
+        unit_price = (
+            prod.get("discount_price")
+            if prod.get("discount_price") and prod["discount_price"] < prod["price"]
+            else prod["price"]
+        )
         subtotal += unit_price * item.qty
         order_items.append({
             "product_id": str(prod["_id"]),
@@ -130,7 +145,11 @@ async def create_order(payload: OrderCreate):
             "unit_price": unit_price,
         })
 
-    delivery_fee = 0.0 if subtotal >= shop_settings.get("free_delivery_min", 15000) else float(shop_settings.get("delivery_fee", 200))
+    delivery_fee = (
+        0.0
+        if subtotal >= shop_settings.get("free_delivery_min", 15000)
+        else float(shop_settings.get("delivery_fee", 200))
+    )
     count = await db.orders.count_documents({})
     order_id = f"ORD-{1001 + count}"
 
