@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Lock, ShoppingBag, Trash2 } from "lucide-react";
+import { CheckCircle2, Lock, Mail, ShoppingBag, Trash2, ArrowLeft } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { useStore } from "../context/StoreContext";
 
 const STORAGE_KEY = "svd_saved_checkout_info";
 
-// Safely read product whether cart stores { product, qty } or flat item
 function getProd(item) {
   return item?.product || item || {};
 }
@@ -34,6 +33,11 @@ export default function CartCheckoutPage() {
   const [billingAddress, setBillingAddress] = useState("");
   const [notes, setNotes] = useState("");
 
+  // OTP Verification Step
+  const [step, setStep] = useState("form"); // "form" | "otp" | "done"
+  const [otp, setOtp] = useState("");
+  const [otpMsg, setOtpMsg] = useState("");
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [placedOrder, setPlacedOrder] = useState(null);
@@ -52,7 +56,7 @@ export default function CartCheckoutPage() {
         setSaveInfo(true);
       }
     } catch {
-      // ignore corrupted storage
+      // ignore
     }
   }, []);
 
@@ -69,16 +73,14 @@ export default function CartCheckoutPage() {
   const shippingFee = qualifiesFree || shippingChoice === "free" ? 0 : flatFee;
   const total = subtotal + shippingFee;
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  async function sendOtp(e) {
+    if (e) e.preventDefault();
     if (!cart.length) return;
     setError("");
+    setOtpMsg("");
     setSubmitting(true);
 
     const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
-    const fullAddress = `${address.trim()}, ${city.trim()}${
-      postalCode.trim() ? ` ${postalCode.trim()}` : ""
-    }, ${country}`;
 
     if (saveInfo) {
       localStorage.setItem(
@@ -90,49 +92,81 @@ export default function CartCheckoutPage() {
     }
 
     try {
-      const orderNotes = [
-        notes.trim(),
-        billingMode === "different" && billingAddress.trim()
-          ? `Billing Address: ${billingAddress.trim()}`
-          : "",
-        newsletter ? "Subscribed to offers" : "",
-      ]
-        .filter(Boolean)
-        .join(" | ");
+      const res = await apiRequest("/orders/request-otp", {
+        method: "POST",
+        body: {
+          email: email.trim(),
+          customer_name: fullName || "Customer",
+        },
+      });
+      setOtp("");
+      setOtpMsg(res.message || `6-digit code sent to ${email.trim()}`);
+      setStep("otp");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setError(err.message || "Could not send verification code.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
+  async function verifyAndPlaceOrder(e) {
+    e.preventDefault();
+    if (!otp.trim()) {
+      setError("Please enter the 6-digit verification code.");
+      return;
+    }
+    setError("");
+    setSubmitting(true);
+
+    const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+    const fullAddress = `${address.trim()}, ${city.trim()}${
+      postalCode.trim() ? ` ${postalCode.trim()}` : ""
+    }, ${country}`;
+
+    const orderNotes = [
+      notes.trim(),
+      billingMode === "different" && billingAddress.trim()
+        ? `Billing Address: ${billingAddress.trim()}`
+        : "",
+      newsletter ? "Subscribed to offers" : "",
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
+    try {
       const res = await apiRequest("/orders", {
         method: "POST",
         body: {
           customer_name: fullName || "Customer",
           email: email.trim(),
+          otp: otp.trim(),
           phone: phone.trim(),
           address: fullAddress,
           city: city.trim(),
           payment_method: paymentMethod,
           notes: orderNotes,
           source: "Checkout",
-          items: cart.map((it) => {
-            const p = getProd(it);
-            return {
-              product_id: p.id,
-              qty: Number(it.qty || 1),
-            };
-          }),
+          items: cart.map((it) => ({
+            product_id: getProd(it).id,
+            qty: Number(it.qty || 1),
+          })),
         },
       });
 
       setPlacedOrder(res);
       clearCart();
+      setStep("done");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      setError(err.message || "Could not place order. Please try again.");
+      setError(err.message || "Invalid verification code. Please try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  // Order Confirmation Screen (NO WhatsApp button)
-  if (placedOrder) {
+  // STEP 3: Order Confirmed
+  if (step === "done" && placedOrder) {
     return (
       <div className="max-w-xl mx-auto px-4 py-14">
         <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 text-center shadow-sm space-y-4">
@@ -142,22 +176,18 @@ export default function CartCheckoutPage() {
 
           <h1 className="text-2xl font-bold text-slate-900">Order Confirmed!</h1>
           <p className="text-sm text-slate-600">
-            Thank you, <strong>{placedOrder.customer_name}</strong>. Your order{" "}
-            <strong className="text-teal-700">{placedOrder.order_id}</strong> has been received.
+            Thank you, <strong>{placedOrder.customer_name}</strong>. Your email is verified and order{" "}
+            <strong className="text-teal-700">{placedOrder.order_id}</strong> is confirmed!
           </p>
-
-          {placedOrder.email && (
-            <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
-              {placedOrder.email_sent
-                ? `A confirmation email has been sent to ${placedOrder.email}.`
-                : `Order saved! Our team will contact you at ${placedOrder.phone} or ${placedOrder.email} to confirm dispatch.`}
-            </p>
-          )}
 
           <div className="text-left bg-slate-50 rounded-xl p-4 text-xs space-y-1.5 border border-slate-200">
             <div className="flex justify-between">
               <span className="text-slate-500">Order ID</span>
               <span className="font-bold">{placedOrder.order_id}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Verified Email</span>
+              <span className="font-semibold">{placedOrder.email}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Payment Method</span>
@@ -186,7 +216,7 @@ export default function CartCheckoutPage() {
     );
   }
 
-  // Empty Cart Screen
+  // Empty Cart
   if (!cart.length) {
     return (
       <div className="max-w-lg mx-auto px-4 py-16 text-center space-y-4">
@@ -203,11 +233,84 @@ export default function CartCheckoutPage() {
     );
   }
 
+  // STEP 2: Enter 6-Digit Email Verification Code
+  if (step === "otp") {
+    return (
+      <div className="max-w-md mx-auto px-4 py-14">
+        <form
+          onSubmit={verifyAndPlaceOrder}
+          className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-5 text-center"
+        >
+          <div className="w-14 h-14 mx-auto rounded-full bg-teal-100 text-teal-700 flex items-center justify-center">
+            <Mail className="w-7 h-7" />
+          </div>
+
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Verify Your Order</h1>
+            <p className="text-xs text-slate-600 mt-1">
+              {otpMsg || `We sent a 6-digit verification code to ${email}.`}
+            </p>
+            <p className="text-[11px] text-slate-400 mt-1">
+              (Check Inbox or Spam folder — valid for 10 minutes)
+            </p>
+          </div>
+
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-xl">
+              {error}
+            </div>
+          )}
+
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            required
+            autoFocus
+            placeholder="Enter 6-digit code"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+            className="w-full border-2 border-slate-300 focus:border-teal-600 rounded-xl px-4 py-3 text-center text-2xl font-bold tracking-[0.4em] focus:outline-none"
+          />
+
+          <button
+            type="submit"
+            disabled={submitting || otp.length < 6}
+            className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-slate-400 text-white font-bold py-3 rounded-xl text-sm transition"
+          >
+            {submitting ? "Verifying..." : `Verify & Confirm Order (${currency} ${total.toLocaleString()})`}
+          </button>
+
+          <div className="flex items-center justify-between text-xs pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setStep("form");
+              }}
+              className="inline-flex items-center gap-1 text-slate-600 hover:text-black"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Back
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => sendOtp()}
+              className="text-teal-700 font-semibold hover:underline"
+            >
+              Resend Code
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // STEP 1: Checkout Form
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: Checkout Form */}
-        <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-6 bg-white border border-slate-200 rounded-2xl p-5 sm:p-7">
+        <form onSubmit={sendOtp} className="lg:col-span-7 space-y-6 bg-white border border-slate-200 rounded-2xl p-5 sm:p-7">
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-xl">
               {error}
@@ -220,7 +323,7 @@ export default function CartCheckoutPage() {
             <input
               type="email"
               required
-              placeholder="Email address (for order confirmation)"
+              placeholder="Email address (verification code will be sent here)"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
@@ -356,11 +459,7 @@ export default function CartCheckoutPage() {
             </div>
 
             <div className="border border-slate-300 rounded-lg overflow-hidden divide-y divide-slate-200">
-              {[
-                "Cash on Delivery (COD)",
-                "Bank Transfer",
-                "EasyPaisa / JazzCash",
-              ].map((method) => (
+              {["Cash on Delivery (COD)", "Bank Transfer", "EasyPaisa / JazzCash"].map((method) => (
                 <label
                   key={method}
                   className={`flex items-center gap-2.5 p-3.5 text-sm cursor-pointer ${
@@ -416,7 +515,6 @@ export default function CartCheckoutPage() {
             )}
           </section>
 
-          {/* Optional Note */}
           <section>
             <input
               placeholder="Order notes (optional)"
@@ -431,7 +529,9 @@ export default function CartCheckoutPage() {
             disabled={submitting}
             className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-400 text-white font-bold py-3.5 rounded-lg text-sm transition"
           >
-            {submitting ? "Placing Order..." : `Complete order • ${currency} ${total.toLocaleString()}`}
+            {submitting
+              ? "Sending Verification Code..."
+              : `Send Verification Code • ${currency} ${total.toLocaleString()}`}
           </button>
         </form>
 

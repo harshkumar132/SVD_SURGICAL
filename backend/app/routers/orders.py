@@ -1,12 +1,13 @@
 import os
+import random
 import smtplib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from urllib.parse import quote
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query
 from ..database import get_db
-from ..schemas import OrderCreate, OrderStatusUpdate
+from ..schemas import OrderCreate, OrderStatusUpdate, OtpRequest
 from ..security import get_current_admin
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
@@ -21,6 +22,39 @@ def format_delivery(currency: str, fee: float) -> str:
     if not fee or float(fee) == 0:
         return "FREE"
     return f"{currency} {float(fee):,.0f}"
+
+
+def send_otp_email(shop_settings: dict, to_email: str, customer_name: str, otp: str) -> None:
+    email_user = os.getenv("EMAIL_USER", "").strip()
+    email_pass = os.getenv("EMAIL_APP_PASSWORD", "").strip()
+    if not email_user or not email_pass:
+        raise HTTPException(
+            status_code=500,
+            detail="Email service is not configured (missing EMAIL_USER / EMAIL_APP_PASSWORD).",
+        )
+
+    shop_name = shop_settings.get("shop_name", "SVD Surgical")
+    greeting_name = customer_name.strip() or "Customer"
+    body = (
+        f"Assalam-o-Alaikum {greeting_name},\n\n"
+        f"Your order verification code for {shop_name} is:\n\n"
+        f"    {otp}\n\n"
+        f"This code is valid for 10 minutes. Enter it on the checkout page to confirm your order.\n\n"
+        f"If you did not request this order, you can ignore this email.\n"
+    )
+
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as smtp:
+            smtp.login(email_user, email_pass)
+            msg = EmailMessage()
+            msg["Subject"] = f"Your Order Verification Code: {otp} - {shop_name}"
+            msg["From"] = f"{shop_name} <{email_user}>"
+            msg["To"] = to_email
+            msg.set_content(body)
+            smtp.send_message(msg)
+    except Exception as e:
+        print("OTP email error:", e)
+        raise HTTPException(status_code=500, detail="Could not send verification email. Please check email address.")
 
 
 def send_order_emails(shop_settings: dict, order: dict) -> bool:
@@ -41,7 +75,7 @@ def send_order_emails(shop_settings: dict, order: dict) -> bool:
     )
     body = (
         f"Assalam-o-Alaikum {order['customer_name']},\n\n"
-        f"Thank you for your order with {shop_name}!\n"
+        f"Your order with {shop_name} is CONFIRMED!\n"
         f"Order ID: {order['order_id']}\n"
         f"Status: {order['status']}\n\n"
         f"Items:\n{item_lines}\n\n"
@@ -68,7 +102,7 @@ def send_order_emails(shop_settings: dict, order: dict) -> bool:
 
             if admin_email and "@" in admin_email:
                 adm_msg = EmailMessage()
-                adm_msg["Subject"] = f"New Order Received: {order['order_id']} ({currency} {order['total']:,.0f})"
+                adm_msg["Subject"] = f"New Verified Order: {order['order_id']} ({currency} {order['total']:,.0f})"
                 adm_msg["From"] = f"{shop_name} <{email_user}>"
                 adm_msg["To"] = admin_email
                 adm_msg.set_content(body)
@@ -82,6 +116,8 @@ def send_order_emails(shop_settings: dict, order: dict) -> bool:
 def build_whatsapp_url(shop_settings: dict, order: dict) -> str:
     currency = shop_settings.get("currency", "PKR")
     phone = "".join(ch for ch in str(shop_settings.get("whatsapp", "")) if ch.isdigit())
+    if phone.startswith("0"):
+        phone = "92" + phone[1:]
     delivery_text = format_delivery(currency, order["delivery_fee"])
     lines = [
         f"Hello *{shop_settings.get('shop_name', 'SVD Surgical')}*!",
@@ -110,9 +146,54 @@ def build_whatsapp_url(shop_settings: dict, order: dict) -> str:
     return f"https://wa.me/{phone}?text={quote(message)}"
 
 
+@router.post("/request-otp")
+async def request_order_otp(payload: OtpRequest):
+    db = get_db()
+    email = payload.email.strip().lower()
+    if "@" not in email or "." not in email:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+
+    shop_settings = await db.settings.find_one({"key": "main"}) or {"shop_name": "SVD Surgical"}
+    otp = str(random.randint(100000, 999999))
+    expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+
+    await db.order_otps.update_one(
+        {"email": email},
+        {"$set": {"email": email, "otp": otp, "expires_at": expires_at}},
+        upsert=True,
+    )
+
+    send_otp_email(shop_settings, email, payload.customer_name, otp)
+    return {"sent": True, "message": f"Verification code sent to {email}"}
+
+
 @router.post("")
 async def create_order(payload: OrderCreate):
     db = get_db()
+    email = (payload.email or "").strip().lower()
+    otp = (payload.otp or "").strip()
+
+    if not email or "@" not in email:
+        raise HTTPException(status_code=400, detail="Email address is required for order verification.")
+    if not otp:
+        raise HTTPException(status_code=400, detail="Please enter the 6-digit verification code sent to your email.")
+
+    otp_doc = await db.order_otps.find_one({"email": email})
+    if not otp_doc or otp_doc.get("otp") != otp:
+        raise HTTPException(status_code=400, detail="Invalid verification code. Please check your email and try again.")
+
+    expires_at = otp_doc.get("expires_at")
+    if expires_at:
+        try:
+            exp_dt = datetime.fromisoformat(expires_at)
+            if datetime.now(timezone.utc) > exp_dt:
+                await db.order_otps.delete_one({"email": email})
+                raise HTTPException(status_code=400, detail="Verification code expired. Please request a new code.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
     shop_settings = await db.settings.find_one({"key": "main"}) or {
         "shop_name": "SVD Surgical",
         "currency": "PKR",
@@ -156,7 +237,8 @@ async def create_order(payload: OrderCreate):
     doc = {
         "order_id": order_id,
         "customer_name": payload.customer_name,
-        "email": (payload.email or "").strip(),
+        "email": email,
+        "verified": True,
         "phone": payload.phone,
         "address": payload.address,
         "city": (payload.city or "").strip(),
@@ -171,6 +253,9 @@ async def create_order(payload: OrderCreate):
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     res = await db.orders.insert_one(doc)
+
+    # Consume OTP after successful order
+    await db.order_otps.delete_one({"email": email})
 
     # Deduct inventory and update sold count
     for it in order_items:

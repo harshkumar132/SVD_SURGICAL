@@ -42,6 +42,7 @@ class OrderItem(BaseModel):
 class OrderCreate(BaseModel):
     customer_name: str = Field(..., min_length=2)
     email: Optional[str] = ""
+    otp: Optional[str] = ""
     phone: str = Field(..., min_length=6)
     address: str = Field(..., min_length=5)
     city: Optional[str] = ""
@@ -49,7 +50,6 @@ class OrderCreate(BaseModel):
     notes: str = ""
     source: str = "Checkout"
     items: List[OrderItem] = Field(..., min_length=1)
-
 
 class OrderStatusUpdate(BaseModel):
     status: str = Field(..., pattern="^(New|Pending|Completed|Cancelled)$")
@@ -94,3 +94,7 @@ class AdminUserCreate(BaseModel):
     name: str = Field(..., min_length=2)
     email: str = Field(..., min_length=5)
     password: str = Field(..., min_length=6)
+
+class OtpRequest(BaseModel):
+    email: str = Field(..., min_length=5)
+    customer_name: str = ""
