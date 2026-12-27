@@ -73,7 +73,6 @@ function getOrderCity(o) {
     .map((s) => s.trim())
     .filter(Boolean);
   if (!parts.length) return "Unknown";
-  // Pick the last segment and strip postal codes/digits
   const last = parts[parts.length - 1].replace(/\d+/g, "").trim();
   if (!last || last.toLowerCase() === "pakistan") {
     const prev = parts.length > 1 ? parts[parts.length - 2].replace(/\d+/g, "").trim() : "";
@@ -132,9 +131,14 @@ export default function AdminDashboard() {
   const { token, setToken, settings, setSettings } = useStore();
   const currency = settings?.currency || "PKR";
 
+  // Auth + 2FA OTP states
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
+  const [loginStep, setLoginStep] = useState("credentials"); // "credentials" | "otp"
+  const [loginOtp, setLoginOtp] = useState("");
+  const [loginInfo, setLoginInfo] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
 
   const [tab, setTab] = useState("overview");
   const [summary, setSummary] = useState(null);
@@ -145,7 +149,7 @@ export default function AdminDashboard() {
   const [admins, setAdmins] = useState([]);
   const [analytics, setAnalytics] = useState({ monthly_sales: [], city_sales: [] });
 
-  // Order filters (Min/Max price removed as requested)
+  // Order filters
   const [cityFilter, setCityFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
 
@@ -237,21 +241,41 @@ export default function AdminDashboard() {
   async function handleLogin(e) {
     e.preventDefault();
     setAuthError("");
+    setLoginInfo("");
+    setAuthLoading(true);
     try {
       const data = await apiRequest("/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: {
+          email,
+          password,
+          otp: loginStep === "otp" ? loginOtp.trim() : "",
+        },
       });
+      if (data.otp_required) {
+        setLoginOtp("");
+        setLoginInfo(data.message || "6-digit security code sent to your email.");
+        setLoginStep("otp");
+        return;
+      }
       localStorage.setItem("admin_token", data.access_token);
       setToken(data.access_token);
+      setLoginStep("credentials");
+      setLoginOtp("");
     } catch (err) {
       setAuthError(err.message || "Invalid email or password");
+    } finally {
+      setAuthLoading(false);
     }
   }
 
   function handleLogout() {
     localStorage.removeItem("admin_token");
     setToken("");
+    setLoginStep("credentials");
+    setLoginOtp("");
+    setLoginInfo("");
+    setAuthError("");
   }
 
   function notify(text) {
@@ -336,7 +360,7 @@ export default function AdminDashboard() {
         const p = productMap[item.product_id];
         const name = item.name || p?.name || "Product";
         const qty = Number(item.qty || 1);
-        const unit = Number(item.price || p?.discount_price || p?.price || 0);
+        const unit = Number(item.unit_price || item.price || p?.discount_price || p?.price || 0);
         return `<tr>
           <td>${idx + 1}</td>
           <td>${escapeHtml(name)}</td>
@@ -350,13 +374,13 @@ export default function AdminDashboard() {
     const payment = o.payment_method || "Cash on Delivery (COD)";
     const total = Number(o.total || 0);
     const subtotal = Number(o.subtotal ?? total);
-    const shipping = Number(o.shipping_fee ?? Math.max(0, total - subtotal));
+    const shipping = Number(o.delivery_fee ?? o.shipping_fee ?? Math.max(0, total - subtotal));
 
     openPrintWindow(
-      `Order Slip - ${o.id || ""}`,
+      `Order Slip - ${o.order_id || o.id || ""}`,
       `<div class="box">
         <h1>${escapeHtml(shopForm.shop_name)} — Shipping & Order Slip</h1>
-        <div class="meta">Phone: ${escapeHtml(shopForm.phone)} | Email: ${escapeHtml(shopForm.email)} | Order ID: ${escapeHtml(o.id)} | Date: ${escapeHtml(o.created_at ? new Date(o.created_at).toLocaleString() : "")}</div>
+        <div class="meta">Phone: ${escapeHtml(shopForm.phone)} | Email: ${escapeHtml(shopForm.email)} | Order ID: ${escapeHtml(o.order_id || o.id)} | Date: ${escapeHtml(o.created_at ? new Date(o.created_at).toLocaleString() : "")}</div>
         <div class="grid">
           <div class="box">
             <strong>DELIVER TO (RECEIVER):</strong><br/>
@@ -458,14 +482,14 @@ export default function AdminDashboard() {
         await apiRequest(`/products/${editingId}`, {
           method: "PUT",
           auth: true,
-          body: JSON.stringify(payload),
+          body: payload,
         });
         notify("Product updated!");
       } else {
         await apiRequest("/products", {
           method: "POST",
           auth: true,
-          body: JSON.stringify(payload),
+          body: payload,
         });
         notify("Product added!");
       }
@@ -514,7 +538,7 @@ export default function AdminDashboard() {
     await apiRequest(`/products/${p.id}/stock`, {
       method: "PATCH",
       auth: true,
-      body: JSON.stringify({ stock: next }),
+      body: { stock: next },
     });
     loadAll();
   }
@@ -527,7 +551,7 @@ export default function AdminDashboard() {
     await apiRequest("/categories", {
       method: "POST",
       auth: true,
-      body: JSON.stringify({ name: newCatName.trim(), slug }),
+      body: { name: newCatName.trim(), slug },
     });
     setNewCatName("");
     notify("Category added");
@@ -547,10 +571,10 @@ export default function AdminDashboard() {
     await apiRequest("/brands", {
       method: "POST",
       auth: true,
-      body: JSON.stringify({
+      body: {
         name: newBrandName.trim(),
         description: newBrandDesc.trim(),
-      }),
+      },
     });
     setNewBrandName("");
     setNewBrandDesc("");
@@ -569,7 +593,7 @@ export default function AdminDashboard() {
     await apiRequest(`/orders/${orderId}/status`, {
       method: "PATCH",
       auth: true,
-      body: JSON.stringify({ status }),
+      body: { status },
     });
     notify("Order status updated");
     loadAll();
@@ -589,7 +613,7 @@ export default function AdminDashboard() {
     });
   }, [orders, cityFilter, statusFilter]);
 
-  // --- Analytics Graphs (City ONLY + Category-wise + Company/Brand-wise + Monthly) ---
+  // --- Analytics Graphs ---
   const cityChartData = useMemo(() => {
     const map = {};
     orders.forEach((o) => {
@@ -610,7 +634,7 @@ export default function AdminDashboard() {
       (o.items || []).forEach((item) => {
         const p = productMap[item.product_id];
         const catName = p ? categoryMap[p.category_id] || "Uncategorized" : "Other";
-        const unit = Number(item.price || p?.discount_price || p?.price || 0);
+        const unit = Number(item.unit_price || item.price || p?.discount_price || p?.price || 0);
         const amt = unit * Number(item.qty || 1);
         map[catName] = (map[catName] || 0) + amt;
       });
@@ -627,7 +651,7 @@ export default function AdminDashboard() {
       (o.items || []).forEach((item) => {
         const p = productMap[item.product_id];
         const brandName = (p?.brand || "Unknown Brand").trim();
-        const unit = Number(item.price || p?.discount_price || p?.price || 0);
+        const unit = Number(item.unit_price || item.price || p?.discount_price || p?.price || 0);
         const amt = unit * Number(item.qty || 1);
         map[brandName] = (map[brandName] || 0) + amt;
       });
@@ -656,7 +680,7 @@ export default function AdminDashboard() {
       await apiRequest("/admin/users", {
         method: "POST",
         auth: true,
-        body: JSON.stringify({ email: newAdminEmail.trim(), password: newAdminPassword }),
+        body: { email: newAdminEmail.trim(), password: newAdminPassword },
       });
       setNewAdminEmail("");
       setNewAdminPassword("");
@@ -681,12 +705,12 @@ export default function AdminDashboard() {
       const updated = await apiRequest("/settings", {
         method: "PUT",
         auth: true,
-        body: JSON.stringify({
+        body: {
           ...shopForm,
           delivery_fee: Number(shopForm.delivery_fee || 0),
           free_delivery_min: Number(shopForm.free_delivery_min || 0),
           low_stock_threshold: Number(shopForm.low_stock_threshold || 10),
-        }),
+        },
       });
       if (setSettings) setSettings(updated);
       notify("Settings saved!");
@@ -697,31 +721,84 @@ export default function AdminDashboard() {
     }
   }
 
+  // 2FA Protected Admin Login Screen
   if (!token) {
     return (
       <div className="max-w-md mx-auto my-16 p-6 bg-white border border-slate-200 rounded-2xl shadow-sm">
-        <h1 className="text-xl font-bold mb-4">Admin Login</h1>
-        {authError && <p className="text-red-600 text-sm mb-3">{authError}</p>}
+        <h1 className="text-xl font-bold mb-1">Admin Login</h1>
+        <p className="text-xs text-slate-500 mb-4">Protected with 2-Step Email Verification</p>
+        {loginInfo && (
+          <p className="text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 text-xs mb-3">
+            {loginInfo}
+          </p>
+        )}
+        {authError && (
+          <p className="text-red-600 bg-red-50 border border-red-200 rounded-lg p-2.5 text-xs mb-3">
+            {authError}
+          </p>
+        )}
+
         <form onSubmit={handleLogin} className="space-y-3">
-          <input
-            type="email"
-            required
-            placeholder="Admin Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-          />
-          <input
-            type="password"
-            required
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-          />
-          <button className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2.5 rounded-xl font-semibold text-sm">
-            Sign In
-          </button>
+          {loginStep === "credentials" ? (
+            <>
+              <input
+                type="email"
+                required
+                placeholder="Admin Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+              />
+              <input
+                type="password"
+                required
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-slate-400 text-white py-2.5 rounded-xl font-semibold text-sm"
+              >
+                {authLoading ? "Sending Code..." : "Send Login Code"}
+              </button>
+            </>
+          ) : (
+            <>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                autoFocus
+                placeholder="Enter 6-digit code"
+                value={loginOtp}
+                onChange={(e) => setLoginOtp(e.target.value.replace(/\D/g, ""))}
+                className="w-full border-2 border-slate-300 focus:border-teal-600 rounded-xl px-3 py-3 text-center text-xl font-bold tracking-[0.35em]"
+              />
+              <button
+                type="submit"
+                disabled={authLoading || loginOtp.length < 6}
+                className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-slate-400 text-white py-2.5 rounded-xl font-semibold text-sm"
+              >
+                {authLoading ? "Verifying..." : "Verify & Sign In"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginStep("credentials");
+                  setLoginOtp("");
+                  setAuthError("");
+                  setLoginInfo("");
+                }}
+                className="w-full text-xs text-slate-600 hover:underline py-1"
+              >
+                Back to Login
+              </button>
+            </>
+          )}
         </form>
       </div>
     );
@@ -799,7 +876,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* PRODUCTS (Multiple Images + PDF/Print All Inventory) */}
+      {/* PRODUCTS */}
       {tab === "products" && (
         <div className="space-y-6">
           <div className="flex flex-wrap justify-between items-center gap-3">
@@ -981,7 +1058,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* INVENTORY (PDF/Print + Low Stock Mark) */}
+      {/* INVENTORY */}
       {tab === "inventory" && (
         <div className="space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-3">
@@ -1091,7 +1168,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* BRANDS (Name + Description) */}
+      {/* BRANDS */}
       {tab === "brands" && (
         <div className="space-y-5">
           <form onSubmit={handleAddBrand} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 max-w-xl">
@@ -1136,7 +1213,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* ORDERS (Payment Method shown, Min/Max Price REMOVED, Print Shipping Slip) */}
+      {/* ORDERS */}
       {tab === "orders" && (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-3 items-center">
@@ -1188,7 +1265,7 @@ export default function AdminDashboard() {
                     </span>
                     <select
                       value={o.status}
-                      onChange={(e) => handleStatusChange(o.id, e.target.value)}
+                      onChange={(e) => handleStatusChange(o.order_id || o.id, e.target.value)}
                       className="border border-slate-300 rounded-lg px-2 py-1 text-xs"
                     >
                       <option value="New">New</option>
@@ -1213,10 +1290,9 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* GRAPHS (Monthly + City Only + Category-wise + Company/Brand-wise) */}
+      {/* GRAPHS */}
       {tab === "graphs" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* 1. Monthly Sales */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4">
             <h3 className="font-bold text-sm mb-3">Monthly Sales ({currency})</h3>
             <ResponsiveContainer width="100%" height={280}>
@@ -1230,7 +1306,6 @@ export default function AdminDashboard() {
             </ResponsiveContainer>
           </div>
 
-          {/* 2. City-wise Sales (CITY ONLY) */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4">
             <h3 className="font-bold text-sm mb-3">City-wise Sales ({currency})</h3>
             <ResponsiveContainer width="100%" height={280}>
@@ -1246,7 +1321,6 @@ export default function AdminDashboard() {
             </ResponsiveContainer>
           </div>
 
-          {/* 3. Category-wise Sales (NEW) */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4">
             <h3 className="font-bold text-sm mb-3">Category-wise Sales ({currency})</h3>
             <ResponsiveContainer width="100%" height={280}>
@@ -1260,7 +1334,6 @@ export default function AdminDashboard() {
             </ResponsiveContainer>
           </div>
 
-          {/* 4. Company / Brand-wise Sales (NEW) */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4">
             <h3 className="font-bold text-sm mb-3">Company / Brand-wise Sales ({currency})</h3>
             <ResponsiveContainer width="100%" height={280}>

@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 class LoginRequest(BaseModel):
     email: str
     password: str
+    otp: Optional[str] = ""
 
 
 class CategoryCreate(BaseModel):
