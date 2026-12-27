@@ -6,6 +6,11 @@ import { useStore } from "../context/StoreContext";
 
 const STORAGE_KEY = "svd_saved_checkout_info";
 
+// Safely read product whether cart stores { product, qty } or flat item
+function getProd(item) {
+  return item?.product || item || {};
+}
+
 export default function CartCheckoutPage() {
   const { cart, removeFromCart, clearCart, settings } = useStore();
   const currency = settings?.currency || "PKR";
@@ -51,10 +56,15 @@ export default function CartCheckoutPage() {
     }
   }, []);
 
-  const subtotal = cart.reduce(
-    (sum, item) => sum + Number(item.discount_price || item.price || 0) * Number(item.qty || 1),
-    0
-  );
+  const subtotal = cart.reduce((sum, item) => {
+    const p = getProd(item);
+    const price =
+      p.discount_price && Number(p.discount_price) < Number(p.price)
+        ? Number(p.discount_price)
+        : Number(p.price || 0);
+    return sum + price * Number(item.qty || 1);
+  }, 0);
+
   const qualifiesFree = subtotal >= freeMin;
   const shippingFee = qualifiesFree || shippingChoice === "free" ? 0 : flatFee;
   const total = subtotal + shippingFee;
@@ -66,7 +76,9 @@ export default function CartCheckoutPage() {
     setSubmitting(true);
 
     const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
-    const fullAddress = `${address.trim()}, ${city.trim()}${postalCode.trim() ? ` ${postalCode.trim()}` : ""}, ${country}`;
+    const fullAddress = `${address.trim()}, ${city.trim()}${
+      postalCode.trim() ? ` ${postalCode.trim()}` : ""
+    }, ${country}`;
 
     if (saveInfo) {
       localStorage.setItem(
@@ -99,10 +111,13 @@ export default function CartCheckoutPage() {
           payment_method: paymentMethod,
           notes: orderNotes,
           source: "Checkout",
-          items: cart.map((it) => ({
-            product_id: it.id,
-            qty: Number(it.qty || 1),
-          })),
+          items: cart.map((it) => {
+            const p = getProd(it);
+            return {
+              product_id: p.id,
+              qty: Number(it.qty || 1),
+            };
+          }),
         },
       });
 
@@ -427,13 +442,17 @@ export default function CartCheckoutPage() {
           </h2>
 
           <div className="divide-y divide-slate-100 max-h-[360px] overflow-y-auto pr-1">
-            {cart.map((item) => {
-              const price = Number(item.discount_price || item.price || 0);
+            {cart.map((item, idx) => {
+              const p = getProd(item);
+              const price =
+                p.discount_price && Number(p.discount_price) < Number(p.price)
+                  ? Number(p.discount_price)
+                  : Number(p.price || 0);
               return (
-                <div key={item.id} className="py-3 flex gap-3 items-center">
+                <div key={p.id || idx} className="py-3 flex gap-3 items-center">
                   <div className="w-14 h-14 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
-                    {item.images?.[0] ? (
-                      <img src={item.images[0]} alt={item.name} className="w-full h-full object-cover" />
+                    {p.images?.[0] ? (
+                      <img src={p.images[0]} alt={p.name} className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400">
                         No Img
@@ -441,16 +460,16 @@ export default function CartCheckoutPage() {
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-slate-900 truncate">{item.name}</div>
+                    <div className="text-sm font-semibold text-slate-900 truncate">{p.name}</div>
                     <div className="text-xs text-slate-500">Qty: {item.qty}</div>
                   </div>
                   <div className="text-right">
                     <div className="text-sm font-bold text-slate-900">
-                      {currency} {(price * item.qty).toLocaleString()}
+                      {currency} {(price * Number(item.qty || 1)).toLocaleString()}
                     </div>
                     <button
                       type="button"
-                      onClick={() => removeFromCart(item.id)}
+                      onClick={() => removeFromCart(p.id)}
                       className="text-[11px] text-red-500 hover:underline inline-flex items-center gap-0.5 mt-0.5"
                     >
                       <Trash2 className="w-3 h-3" /> Remove
