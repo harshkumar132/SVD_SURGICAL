@@ -26,10 +26,9 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* Smooth 3D entrance for main pages */
+  /* Smooth entrance (no 3D perspective on main so form buttons always click reliably) */
   main {
-    perspective: 1400px;
-    animation: pageEnter3D 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: pageEnter 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   /* Frosted Glass Navbar */
@@ -40,46 +39,43 @@
   }
 }
 
-/* Global automatic 3D hover lift on cards */
+/* Smooth shadow glow on cards (safe for forms, inputs & buttons) */
 .bg-white.border,
 .bg-white.rounded-2xl,
 .bg-white.rounded-xl {
-  transform-style: preserve-3d;
   transition:
-    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s ease,
     border-color 0.25s ease;
-  will-change: transform;
 }
 
 @media (hover: hover) {
   .bg-white.border:hover,
   .bg-white.rounded-2xl:hover,
   .bg-white.rounded-xl:hover {
-    transform: translateY(-6px) rotateX(1.8deg) rotateY(-1.2deg);
     box-shadow:
-      0 20px 35px -12px rgba(11, 18, 32, 0.14),
-      0 8px 16px -8px rgba(13, 148, 136, 0.18);
-    border-color: rgba(13, 148, 136, 0.45);
+      0 18px 32px -14px rgba(11, 18, 32, 0.14),
+      0 6px 14px -8px rgba(13, 148, 136, 0.2);
+    border-color: rgba(13, 148, 136, 0.4);
   }
 }
 
-/* Crisp 3D feel for buttons */
+/* Reliable button transitions (never shifts hit-box on click) */
 button,
 a[class*="bg-teal"],
 a[class*="bg-black"],
 a[class*="bg-slate-900"] {
   transition:
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.22s ease,
-    background-color 0.22s ease;
+    box-shadow 0.2s ease,
+    background-color 0.2s ease,
+    opacity 0.15s ease;
+  cursor: pointer;
 }
 
 button:not(:disabled):active {
-  transform: translateY(1px) scale(0.98);
+  opacity: 0.88;
 }
 
-/* --- Custom Utility Classes for Hero / Featured Sections --- */
+/* --- Opt-in 3D Effect ONLY for non-form showcase cards / hero images --- */
 .perspective-stage {
   perspective: 1200px;
 }
@@ -90,22 +86,21 @@ button:not(:disabled):active {
 }
 
 .card-3d:hover {
-  transform: translateY(-8px) rotateX(4deg) rotateY(-4deg);
+  transform: translateY(-6px) rotateX(3deg) rotateY(-3deg);
   box-shadow:
-    0 25px 45px -15px rgba(11, 18, 32, 0.22),
+    0 24px 42px -15px rgba(11, 18, 32, 0.22),
     0 0 24px rgba(6, 182, 212, 0.16);
 }
 
 .float-3d {
   animation: float3D 5.5s ease-in-out infinite;
-  transform-style: preserve-3d;
 }
 
 .glass-panel {
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.78);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow: 0 18px 40px -18px rgba(11, 18, 32, 0.16);
 }
 
@@ -145,27 +140,26 @@ button:not(:disabled):active {
 }
 
 /* --- Keyframes --- */
-@keyframes pageEnter3D {
+@keyframes pageEnter {
   0% {
     opacity: 0;
-    transform: translateY(18px) rotateX(2deg) scale(0.99);
+    transform: translateY(10px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) rotateX(0deg) scale(1);
+    transform: translateY(0);
   }
 }
 
 @keyframes float3D {
   0%, 100% {
-    transform: translateY(0px) rotateX(0deg) rotateY(0deg);
+    transform: translateY(0px);
   }
   50% {
-    transform: translateY(-10px) rotateX(2deg) rotateY(-2deg);
+    transform: translateY(-10px);
   }
 }
 
-/* Accessibility: respect reduced motion preference */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
