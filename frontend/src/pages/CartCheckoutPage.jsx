@@ -78,8 +78,34 @@ export default function CartCheckoutPage() {
     if (!cart.length) return;
     setError("");
     setOtpMsg("");
-    setSubmitting(true);
 
+    // Strict mandatory validation before sending OTP
+    if (!email.trim() || !email.includes("@")) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (!firstName.trim() || !lastName.trim()) {
+      setError("First name and Last name are required.");
+      return;
+    }
+    if (address.trim().length < 5) {
+      setError("Please enter your complete delivery address (at least 5 characters).");
+      return;
+    }
+    if (!city.trim()) {
+      setError("Please enter your city.");
+      return;
+    }
+    if (phone.trim().length < 7) {
+      setError("Please enter a valid phone number.");
+      return;
+    }
+    if (billingMode === "different" && billingAddress.trim().length < 5) {
+      setError("Please enter your billing address.");
+      return;
+    }
+
+    setSubmitting(true);
     const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
 
     if (saveInfo) {
@@ -188,6 +214,10 @@ export default function CartCheckoutPage() {
             <div className="flex justify-between">
               <span className="text-slate-500">Verified Email</span>
               <span className="font-semibold">{placedOrder.email}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Delivery Address</span>
+              <span className="font-semibold text-right max-w-[60%]">{placedOrder.address}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Payment Method</span>
@@ -320,14 +350,19 @@ export default function CartCheckoutPage() {
           {/* Contact */}
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-slate-900">Contact</h2>
-            <input
-              type="email"
-              required
-              placeholder="Email address (verification code will be sent here)"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
-            />
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Email Address <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="email"
+                required
+                placeholder="example@gmail.com (verification code will be sent here)"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
+              />
+            </div>
             <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
               <input
                 type="checkbox"
@@ -351,54 +386,87 @@ export default function CartCheckoutPage() {
             </select>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                required
-                placeholder="First name"
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                className="border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
-              />
-              <input
-                required
-                placeholder="Last name"
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                className="border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
-              />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  First Name <span className="text-red-500">*</span>
+                </label>
+                <input
+                  required
+                  placeholder="First name"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Last Name <span className="text-red-500">*</span>
+                </label>
+                <input
+                  required
+                  placeholder="Last name"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
+                />
+              </div>
             </div>
 
-            <input
-              required
-              placeholder="Address (Street, House / Clinic / Hospital)"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
-            />
+            {/* Mandatory Full Delivery Address */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Full Delivery Address <span className="text-red-500">*</span>
+              </label>
+              <input
+                required
+                minLength={5}
+                placeholder="House / Shop / Hospital #, Street, Area, Landmark"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="w-full border-2 border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
+              />
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                required
-                placeholder="City"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
-              />
-              <input
-                placeholder="Postal code (optional)"
-                value={postalCode}
-                onChange={(e) => setPostalCode(e.target.value)}
-                className="border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
-              />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  City <span className="text-red-500">*</span>
+                </label>
+                <input
+                  required
+                  placeholder="City (e.g. Sukkur, Karachi, Lahore)"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Postal Code <span className="text-slate-400">(optional)</span>
+                </label>
+                <input
+                  placeholder="Postal code"
+                  value={postalCode}
+                  onChange={(e) => setPostalCode(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
+                />
+              </div>
             </div>
 
-            <input
-              required
-              type="tel"
-              placeholder="Phone"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
-            />
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Phone Number <span className="text-red-500">*</span>
+              </label>
+              <input
+                required
+                type="tel"
+                minLength={7}
+                placeholder="03XX-XXXXXXX"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:border-blue-600"
+              />
+            </div>
 
             <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
               <input
@@ -507,7 +575,9 @@ export default function CartCheckoutPage() {
             </div>
             {billingMode === "different" && (
               <input
-                placeholder="Enter billing address"
+                required
+                minLength={5}
+                placeholder="Enter billing address *"
                 value={billingAddress}
                 onChange={(e) => setBillingAddress(e.target.value)}
                 className="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm"
