@@ -2,19 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Global Theme — yahan ya Admin Settings se change karne par poori website update hogi */
 :root {
-  --brand-primary: #0a0a0a;   /* Jet Black (buttons, hero, header accents) */
-  --brand-accent: #dc2626;    /* Signature Red (sale badges, highlights) */
-  --brand-bg: #ffffff;        /* Main page background */
-  --brand-surface: #f4f4f5;   /* Soft card / section background */
-  --brand-text: #0a0a0a;      /* Main text color */
-  --brand-font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --brand-primary: #0a0a0a;
+  --brand-accent: #dc2626;
+  --brand-bg: #f4f4f5;
+  --brand-surface: #ffffff;
+  --brand-text: #0a0a0a;
+  --brand-font: "Inter", system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
+    font-family: var(--brand-font);
   }
 
   body {
@@ -24,12 +24,17 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* Smooth entrance (no 3D perspective on main so buttons always click reliably) */
+  button,
+  input,
+  select,
+  textarea {
+    font-family: var(--brand-font);
+  }
+
   main {
     animation: pageEnter 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
-  /* Frosted Glass Navbar */
   header,
   nav {
     backdrop-filter: blur(14px);
@@ -37,33 +42,133 @@
   }
 }
 
-/* Smooth shadow glow on cards (safe for forms, inputs & buttons) */
+/* =========================================================
+   GLOBAL LIVE THEME SYNC (Applies Admin Colors to ALL Pages)
+   ========================================================= */
+
+/* Navbar & Header background follows Surface color */
+header {
+  background-color: var(--brand-surface) !important;
+  background-color: color-mix(in srgb, var(--brand-surface) 92%, transparent) !important;
+}
+
+/* Footer & dark primary sections/buttons follow Primary Color */
+footer,
+.bg-slate-900,
+.bg-slate-950,
+.bg-neutral-900,
+.bg-neutral-950,
+.bg-zinc-900,
+.bg-zinc-950,
+.bg-black {
+  background-color: var(--brand-primary) !important;
+}
+
+.hover\:bg-slate-900:hover,
+.hover\:bg-slate-800:hover,
+.hover\:bg-black:hover,
+.hover\:bg-neutral-800:hover {
+  background-color: var(--brand-primary) !important;
+  opacity: 0.92;
+}
+
+/* Page light gray backgrounds follow BG Color */
+.bg-slate-50,
+.bg-gray-50,
+.bg-zinc-50,
+.bg-neutral-50 {
+  background-color: var(--brand-bg) !important;
+}
+
+/* Cards & white surfaces follow Surface Color */
+.bg-white {
+  background-color: var(--brand-surface) !important;
+}
+
+/* Hardcoded teal/red accent backgrounds follow Accent Color */
+.bg-teal-600,
+.bg-teal-700,
+.bg-teal-500,
+.bg-red-600,
+.bg-red-700 {
+  background-color: var(--brand-accent) !important;
+}
+
+.hover\:bg-teal-700:hover,
+.hover\:bg-teal-600:hover,
+.hover\:bg-red-700:hover,
+.hover\:bg-red-600:hover {
+  background-color: var(--brand-accent) !important;
+  filter: brightness(0.92);
+}
+
+/* Hardcoded accent text colors (Navbar logo, links, prices, icons) */
+.text-teal-600,
+.text-teal-700,
+.text-teal-800,
+.text-teal-500,
+.text-red-600,
+.text-red-700 {
+  color: var(--brand-accent) !important;
+}
+
+.hover\:text-teal-600:hover,
+.hover\:text-teal-700:hover,
+.hover\:text-red-600:hover {
+  color: var(--brand-accent) !important;
+}
+
+/* Primary headings & dark text */
+.text-slate-900,
+.text-neutral-900,
+.text-zinc-900 {
+  color: var(--brand-text) !important;
+}
+
+/* Accent borders & active tabs */
+.border-teal-600,
+.border-teal-700,
+.border-teal-500,
+.border-red-600 {
+  border-color: var(--brand-accent) !important;
+}
+
+.focus\:ring-teal-500:focus,
+.focus\:border-teal-500:focus {
+  --tw-ring-color: var(--brand-accent) !important;
+  border-color: var(--brand-accent) !important;
+}
+
+/* Soft tinted accent badges/pills */
+.bg-teal-50,
+.bg-red-50 {
+  background-color: color-mix(in srgb, var(--brand-accent) 12%, transparent) !important;
+}
+
+/* Smooth hover shadow glow on cards (safe for forms & clicks) */
 .bg-white.border,
 .bg-white.rounded-2xl,
 .bg-white.rounded-xl {
-  transition:
-    box-shadow 0.28s ease,
-    border-color 0.25s ease;
+  transition: box-shadow 0.28s ease, border-color 0.25s ease;
 }
 
 @media (hover: hover) {
   .bg-white.border:hover,
   .bg-white.rounded-2xl:hover,
   .bg-white.rounded-xl:hover {
-    box-shadow: 0 18px 32px -14px rgba(10, 10, 10, 0.16);
-    border-color: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+    box-shadow:
+      0 18px 32px -14px rgba(10, 10, 10, 0.14),
+      0 6px 14px -8px color-mix(in srgb, var(--brand-accent) 22%, transparent);
+    border-color: color-mix(in srgb, var(--brand-accent) 40%, transparent);
   }
 }
 
-/* Reliable button transitions (never shifts hit-box on click) */
 button,
 a[class*="bg-teal"],
+a[class*="bg-red"],
 a[class*="bg-black"],
 a[class*="bg-slate-900"] {
-  transition:
-    box-shadow 0.2s ease,
-    background-color 0.2s ease,
-    opacity 0.15s ease;
+  transition: box-shadow 0.2s ease, background-color 0.2s ease, opacity 0.15s ease;
   cursor: pointer;
 }
 
@@ -71,26 +176,7 @@ button:not(:disabled):active {
   opacity: 0.88;
 }
 
-/* --- Dynamic Theme Helper Classes --- */
-.theme-primary-bg {
-  background-color: var(--brand-primary);
-  color: #ffffff;
-}
-
-.theme-accent-bg {
-  background-color: var(--brand-accent);
-  color: #ffffff;
-}
-
-.theme-accent-text {
-  color: var(--brand-accent);
-}
-
-.theme-surface-bg {
-  background-color: var(--brand-surface);
-}
-
-/* --- Opt-in 3D Effect ONLY for non-form showcase cards / hero images --- */
+/* --- Opt-in 3D helpers (hero / showcase only) --- */
 .perspective-stage {
   perspective: 1200px;
 }
@@ -101,81 +187,29 @@ button:not(:disabled):active {
 }
 
 .card-3d:hover {
-  transform: translateY(-6px) rotateX(3deg) rotateY(-3deg);
-  box-shadow: 0 24px 42px -15px rgba(10, 10, 10, 0.24);
+  transform: translateY(-6px) rotateX(2deg) rotateY(-2deg);
+  box-shadow: 0 24px 40px -16px rgba(0, 0, 0, 0.22);
 }
 
 .float-3d {
-  animation: float3D 5.5s ease-in-out infinite;
-}
-
-.glass-panel {
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 18px 40px -18px rgba(10, 10, 10, 0.16);
+  animation: float3d 5s ease-in-out infinite;
 }
 
 .btn-3d {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-accent) 100%);
-  color: #ffffff;
-  box-shadow: 0 10px 22px -8px rgba(220, 38, 38, 0.45);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.btn-3d::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, 0.28) 50%, transparent 80%);
-  transform: translateX(-100%);
-  transition: transform 0.65s ease;
+.btn-3d:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 20px -8px color-mix(in srgb, var(--brand-accent) 45%, transparent);
 }
 
-.btn-3d:hover::after {
-  transform: translateX(100%);
+@keyframes float3d {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
 }
 
-.gradient-text-brand {
-  background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-accent) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-/* --- Keyframes --- */
 @keyframes pageEnter {
-  0% {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes float3D {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-10px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
