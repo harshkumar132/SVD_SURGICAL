@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -33,8 +32,6 @@ export default function HomePage() {
   const [quickProduct, setQuickProduct] = useState(null);
   const [bannerIdx, setBannerIdx] = useState(0);
 
-  const heroCardRef = useRef(null);
-
   // Uploaded banners from Admin -> Settings -> Home Page Banners
   const banners = useMemo(() => {
     const raw = settings?.banners;
@@ -52,6 +49,9 @@ export default function HomePage() {
       .filter((b) => b.image);
   }, [settings?.banners]);
 
+  // Seconds per banner (controlled from Admin Settings, default 5 sec)
+  const slideSeconds = Math.max(2, Number(settings?.banner_interval || 5));
+
   useEffect(() => {
     if (bannerIdx >= banners.length) setBannerIdx(0);
   }, [banners.length, bannerIdx]);
@@ -60,24 +60,9 @@ export default function HomePage() {
     if (banners.length <= 1) return;
     const timer = setInterval(() => {
       setBannerIdx((prev) => (prev + 1) % banners.length);
-    }, 4500);
+    }, slideSeconds * 1000);
     return () => clearInterval(timer);
-  }, [banners.length]);
-
-  function handleHeroMove(e) {
-    const el = heroCardRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-    el.style.transform = `perspective(1000px) rotateX(${(0.5 - y) * 12}deg) rotateY(${(x - 0.5) * 12}deg) scale3d(1.02,1.02,1.02)`;
-  }
-
-  function handleHeroLeave() {
-    const el = heroCardRef.current;
-    if (!el) return;
-    el.style.transform = "perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1,1,1)";
-  }
+  }, [banners.length, slideSeconds]);
 
   useEffect(() => {
     setLoading(true);
@@ -116,14 +101,6 @@ export default function HomePage() {
       .slice(0, 4);
   }, [products]);
 
-  const featuredHeroProduct = useMemo(() => {
-    return (
-      products.find((p) => p.featured && p.images?.[0]) ||
-      products.find((p) => p.images?.[0]) ||
-      null
-    );
-  }, [products]);
-
   function handleQuickAdd(e, product) {
     e.stopPropagation();
     if (product.stock <= 0) return;
@@ -136,13 +113,6 @@ export default function HomePage() {
   const announcement =
     settings?.announcement_text ||
     `Free Delivery over ${currency} ${Number(settings?.free_delivery_min || 15000).toLocaleString()} • 100% Genuine Medical Supplies`;
-  const heroBadge = settings?.hero_badge || "PAKISTAN'S TRUSTED SURGICAL STORE";
-  const heroTitle = settings?.hero_title || "PRECISION SURGICAL & MEDICAL SUPPLIES";
-  const heroSubtitle =
-    settings?.hero_subtitle ||
-    "Hospital-grade surgical instruments, diagnostic devices, and clinical disposables delivered across Pakistan.";
-  const heroImage = settings?.hero_image || featuredHeroProduct?.images?.[0] || "";
-  const heroCta = settings?.hero_cta_text || "SHOP NOW";
   const bulkTitle = settings?.bulk_title || "NEED BULK SUPPLY FOR YOUR HOSPITAL OR CLINIC?";
   const bulkSubtitle =
     settings?.bulk_subtitle ||
@@ -173,7 +143,6 @@ export default function HomePage() {
           borderColor: "color-mix(in srgb, var(--brand-text) 14%, transparent)",
         }}
       >
-        {/* Image Box */}
         <div
           className="relative aspect-square overflow-hidden"
           style={{ backgroundColor: "color-mix(in srgb, var(--brand-bg) 90%, var(--brand-primary) 5%)" }}
@@ -191,7 +160,6 @@ export default function HomePage() {
             </div>
           )}
 
-          {/* Top Left Discount Badge */}
           {hasDiscount && (
             <span
               className="absolute top-2.5 left-2.5 text-white text-[10px] sm:text-[11px] font-black px-2 py-0.5 rounded-full shadow"
@@ -201,7 +169,6 @@ export default function HomePage() {
             </span>
           )}
 
-          {/* Top Right Status Pill */}
           <span
             className="absolute top-2.5 right-2.5 text-[9px] sm:text-[10px] font-bold uppercase px-2 py-0.5 rounded-full"
             style={
@@ -220,7 +187,6 @@ export default function HomePage() {
           </span>
         </div>
 
-        {/* Info */}
         <div className="p-3 sm:p-4 flex flex-col flex-1">
           <div
             className="text-[10px] font-bold uppercase tracking-wider truncate"
@@ -235,7 +201,6 @@ export default function HomePage() {
             {p.name}
           </h3>
 
-          {/* Price Row */}
           <div className="mt-2 mb-3">
             <div
               className="text-sm sm:text-base font-black"
@@ -327,13 +292,13 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* 2. AUTO-SLIDING UPLOADED BANNERS (Shows when banners are added in Admin Settings) */}
+      {/* 2. AUTO-SLIDING BANNERS (Loops every banner_interval seconds) */}
       {banners.length > 0 && (
         <section
           className="relative w-full overflow-hidden"
           style={{ backgroundColor: "var(--brand-primary)" }}
         >
-          <div className="relative w-full aspect-[16/9] sm:aspect-[2/1] max-h-[540px]">
+          <div className="relative w-full aspect-[16/9] sm:aspect-[2/1] max-h-[560px]">
             {banners.map((b, i) => {
               const imgEl = (
                 <img
@@ -407,119 +372,7 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 3. Hero Section (Live Theme Colors) */}
-      <section
-        className="text-white relative overflow-hidden"
-        style={{ backgroundColor: "var(--brand-primary)" }}
-      >
-        <div
-          className="pointer-events-none absolute top-0 right-0 w-96 h-96 rounded-full blur-3xl opacity-25"
-          style={{ backgroundColor: "var(--brand-accent)" }}
-        />
-        <div className="max-w-7xl mx-auto px-4 py-10 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative">
-          <div className="lg:col-span-7 space-y-5">
-            <span
-              className="inline-flex items-center gap-1.5 text-white text-[10px] sm:text-xs font-black uppercase tracking-widest px-3.5 py-1.5 rounded-full"
-              style={{ backgroundColor: "var(--brand-accent)" }}
-            >
-              <Zap className="w-3.5 h-3.5" /> {heroBadge}
-            </span>
-
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black uppercase leading-[1.05] tracking-tight text-white">
-              {heroTitle}
-            </h1>
-
-            <p className="text-sm sm:text-base text-white/75 max-w-xl leading-relaxed">
-              {heroSubtitle}
-            </p>
-
-            <div className="flex flex-wrap gap-3 pt-1">
-              <Link
-                to="/products"
-                className="inline-flex items-center gap-2 text-white font-black uppercase tracking-wider px-7 py-3.5 rounded-xl text-xs sm:text-sm shadow-lg transition hover:opacity-90"
-                style={{ backgroundColor: "var(--brand-accent)" }}
-              >
-                {heroCta} <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
-                to="/brands"
-                className="inline-flex items-center gap-2 font-black uppercase tracking-wider px-7 py-3.5 rounded-xl text-xs sm:text-sm transition hover:opacity-90"
-                style={{ backgroundColor: "#ffffff", color: "var(--brand-primary)" }}
-              >
-                Explore Brands
-              </Link>
-            </div>
-          </div>
-
-          {/* 3D Interactive Hero Product Showcase */}
-          <div className="lg:col-span-5 flex justify-center">
-            <div
-              ref={heroCardRef}
-              onMouseMove={handleHeroMove}
-              onMouseLeave={handleHeroLeave}
-              className="w-full max-w-sm rounded-3xl p-4 shadow-2xl transition-transform duration-200 ease-out border"
-              style={{
-                backgroundColor: "color-mix(in srgb, var(--brand-primary) 85%, #ffffff 10%)",
-                borderColor: "rgba(255,255,255,0.14)",
-              }}
-            >
-              <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-black/30 flex items-center justify-center">
-                {heroImage ? (
-                  <img
-                    src={heroImage}
-                    alt={shopName}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="text-center p-6">
-                    <div className="text-3xl font-black text-white">{shopName}</div>
-                    <div
-                      className="text-xs font-bold uppercase mt-1"
-                      style={{ color: "var(--brand-accent)" }}
-                    >
-                      Certified Quality
-                    </div>
-                  </div>
-                )}
-                <span
-                  className="absolute top-2.5 left-2.5 text-white text-[10px] font-black uppercase px-2.5 py-1 rounded-full"
-                  style={{ backgroundColor: "var(--brand-accent)" }}
-                >
-                  Featured
-                </span>
-              </div>
-
-              {featuredHeroProduct && (
-                <div className="mt-3.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="font-bold text-sm text-white truncate">
-                      {featuredHeroProduct.name}
-                    </div>
-                    <div
-                      className="text-xs font-extrabold"
-                      style={{ color: "var(--brand-accent)" }}
-                    >
-                      {currency}{" "}
-                      {Number(
-                        featuredHeroProduct.discount_price || featuredHeroProduct.price
-                      ).toLocaleString()}
-                    </div>
-                  </div>
-                  <button
-                    onClick={(e) => handleQuickAdd(e, featuredHeroProduct)}
-                    className="shrink-0 font-black text-xs uppercase px-4 py-2 rounded-lg transition hover:opacity-90"
-                    style={{ backgroundColor: "var(--brand-accent)", color: "#ffffff" }}
-                  >
-                    {addedId === featuredHeroProduct.id ? "Added!" : "Buy"}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. 4-Column Stats & Trust Strip */}
+      {/* 3. 4-Column Stats & Trust Strip */}
       <section
         className="border-b"
         style={{
@@ -567,7 +420,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5. Flash Deals / Discount Spotlight */}
+      {/* 4. Hot Deals & Offers */}
       {discountedProducts.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 pt-10 space-y-4">
           <div className="flex items-center justify-between">
@@ -592,7 +445,7 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 6. Popular Products with Live Category Tabs */}
+      {/* 5. Popular Products with Live Category Tabs */}
       <section className="max-w-7xl mx-auto px-4 pt-12 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -615,7 +468,6 @@ export default function HomePage() {
           </Link>
         </div>
 
-        {/* Category Pills */}
         <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
           <button
             onClick={() => setActiveCat("all")}
@@ -669,7 +521,7 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* 7. Trusted Brands Grid */}
+      {/* 6. Trusted Brands Grid */}
       {brands.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 pt-12 space-y-4">
           <div className="flex items-center justify-between">
@@ -709,7 +561,7 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 8. Dark Bulk / Hospital Supply Banner (Admin-Editable) */}
+      {/* 7. Dark Bulk / Hospital Supply Banner */}
       <section className="max-w-7xl mx-auto px-4 pt-12">
         <div
           className="text-white rounded-3xl p-7 sm:p-11 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border-l-8"

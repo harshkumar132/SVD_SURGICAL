@@ -102,6 +102,7 @@ class ShopSettingsUpdate(BaseModel):
     font_family: str = "Inter, system-ui, sans-serif"
     # Multiple Home Page Banners
     banners: List[Dict[str, str]] = []
+    banner_interval: int = 5
 
 class BrandCreate(BaseModel):
     name: str = Field(..., min_length=1)

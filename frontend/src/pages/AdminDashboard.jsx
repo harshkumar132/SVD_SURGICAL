@@ -165,7 +165,7 @@ export default function AdminDashboard() {
   const [newAdminEmail, setNewAdminEmail] = useState("");
   const [newAdminPassword, setNewAdminPassword] = useState("");
 
-  // Settings form (includes Home Page + Theme + Banners)
+  // Settings form (Home Page + Theme + Banners + Slide Timer)
   const [shopForm, setShopForm] = useState({
     shop_name: "SVD Surgical",
     tagline: "Precision Medical & Surgical Supplies",
@@ -180,11 +180,6 @@ export default function AdminDashboard() {
     low_stock_threshold: 10,
     payment_methods: [],
     announcement_text: "Free delivery across Pakistan on orders above PKR 15,000",
-    hero_badge: "Trusted Medical & Surgical Supplier",
-    hero_title: "Precision Surgical & Medical Supplies",
-    hero_subtitle: "Genuine diagnostic devices, surgical instruments, disposables, and hospital equipment delivered nationwide.",
-    hero_image: "",
-    hero_cta_text: "Shop Products",
     bulk_title: "Need Bulk Supply for Your Clinic or Hospital?",
     bulk_subtitle: "Get special wholesale rates, verified brands, and dedicated dispatch support.",
     primary_color: "#0a0a0a",
@@ -193,6 +188,7 @@ export default function AdminDashboard() {
     text_color: "#0a0a0a",
     font_family: "Inter, system-ui, sans-serif",
     banners: [],
+    banner_interval: 5,
   });
   const [savingSettings, setSavingSettings] = useState(false);
   const [msg, setMsg] = useState("");
@@ -218,6 +214,7 @@ export default function AdminDashboard() {
         text_color: settings.text_color || "#0a0a0a",
         font_family: settings.font_family || "Inter, system-ui, sans-serif",
         banners: Array.isArray(settings.banners) ? settings.banners : [],
+        banner_interval: settings.banner_interval ?? 5,
       }));
     }
   }, [settings]);
@@ -730,6 +727,7 @@ export default function AdminDashboard() {
           delivery_fee: Number(shopForm.delivery_fee || 0),
           free_delivery_min: Number(shopForm.free_delivery_min || 0),
           low_stock_threshold: Number(shopForm.low_stock_threshold || 10),
+          banner_interval: Math.max(2, Number(shopForm.banner_interval || 5)),
         },
       });
       if (setSettings) setSettings(updated);
@@ -1582,32 +1580,56 @@ export default function AdminDashboard() {
               </p>
             </div>
 
-            <label className="inline-block bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer">
-              + Upload Banner Image
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  try {
-                    const dataUrl = await compressImageToDataUrl(file, 1400, 0.8);
-                    setShopForm((prev) => ({
-                      ...prev,
-                      banners: [
-                        ...(prev.banners || []),
-                        { image: dataUrl, title: "", link: "/products" },
-                      ],
-                    }));
-                    notify("Banner added — click Save Settings!");
-                  } catch {
-                    notify("Banner upload failed");
+            <div className="flex flex-wrap items-end gap-4">
+              <label className="inline-block bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs font-semibold cursor-pointer">
+                + Upload Banner Image
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const dataUrl = await compressImageToDataUrl(file, 1400, 0.8);
+                      setShopForm((prev) => ({
+                        ...prev,
+                        banners: [
+                          ...(prev.banners || []),
+                          { image: dataUrl, title: "", link: "/products" },
+                        ],
+                      }));
+                      notify("Banner added — click Save Settings!");
+                    } catch {
+                      notify("Banner upload failed");
+                    }
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Banner Slide Duration (Seconds)
+                </label>
+                <input
+                  type="number"
+                  min="2"
+                  max="30"
+                  value={shopForm.banner_interval ?? 5}
+                  onChange={(e) =>
+                    setShopForm({
+                      ...shopForm,
+                      banner_interval: Number(e.target.value) || 5,
+                    })
                   }
-                  e.target.value = "";
-                }}
-              />
-            </label>
+                  className="w-36 border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Example: 5 seconds set karne se Banner 1 → 5 sec → Banner 2 → repeat hota rahega.
+            </p>
 
             {(shopForm.banners || []).length > 0 && (
               <div className="space-y-2">
@@ -1652,11 +1674,11 @@ export default function AdminDashboard() {
             )}
           </div>
 
-          {/* --- Admin-Editable Home Page Content --- */}
+          {/* --- Home Page Texts (Announcement & Bulk Banner) --- */}
           <div className="md:col-span-2 pt-4 mt-2 border-t border-slate-200">
-            <h3 className="text-base font-bold text-slate-900">Home Page Editor</h3>
+            <h3 className="text-base font-bold text-slate-900">Home Page Texts</h3>
             <p className="text-xs text-slate-500">
-              Yahan se Home Page ka banner, heading, text aur hero image kabhi bhi change karein.
+              Top announcement strip aur bottom bulk supply section ka text yahan se edit karein.
             </p>
           </div>
 
@@ -1668,95 +1690,6 @@ export default function AdminDashboard() {
               placeholder="e.g. Free delivery across Pakistan on orders above PKR 15,000"
               className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold mb-1">Hero Badge Text</label>
-            <input
-              value={shopForm.hero_badge || ""}
-              onChange={(e) => setShopForm({ ...shopForm, hero_badge: e.target.value })}
-              placeholder="Trusted Medical & Surgical Supplier"
-              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold mb-1">Hero Button Text</label>
-            <input
-              value={shopForm.hero_cta_text || ""}
-              onChange={(e) => setShopForm({ ...shopForm, hero_cta_text: e.target.value })}
-              placeholder="Shop Products"
-              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold mb-1">Hero Main Title</label>
-            <input
-              value={shopForm.hero_title || ""}
-              onChange={(e) => setShopForm({ ...shopForm, hero_title: e.target.value })}
-              placeholder="Precision Surgical & Medical Supplies"
-              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold mb-1">Hero Subtitle</label>
-            <textarea
-              rows={2}
-              value={shopForm.hero_subtitle || ""}
-              onChange={(e) => setShopForm({ ...shopForm, hero_subtitle: e.target.value })}
-              placeholder="Genuine diagnostic devices, surgical instruments..."
-              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="md:col-span-2 space-y-2">
-            <label className="block text-xs font-semibold">Hero Image (Upload ya URL Paste Karein)</label>
-            <div className="flex flex-wrap gap-2 items-center">
-              <label className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer">
-                Upload Hero Image
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    try {
-                      const dataUrl = await compressImageToDataUrl(file, 1000, 0.8);
-                      setShopForm((prev) => ({ ...prev, hero_image: dataUrl }));
-                      notify("Hero image loaded — click Save Settings!");
-                    } catch {
-                      notify("Image upload failed");
-                    }
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-              <input
-                value={shopForm.hero_image || ""}
-                onChange={(e) => setShopForm({ ...shopForm, hero_image: e.target.value })}
-                placeholder="Or paste Hero image URL..."
-                className="flex-1 min-w-[200px] border border-slate-300 rounded-xl px-3 py-2 text-xs"
-              />
-            </div>
-            {shopForm.hero_image && (
-              <div className="flex items-center gap-3 pt-1">
-                <img
-                  src={shopForm.hero_image}
-                  alt="Hero Preview"
-                  className="w-28 h-20 object-cover rounded-xl border border-slate-200"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShopForm({ ...shopForm, hero_image: "" })}
-                  className="text-xs text-red-600 hover:underline"
-                >
-                  Remove Image
-                </button>
-              </div>
-            )}
           </div>
 
           <div className="md:col-span-2">
