@@ -432,7 +432,7 @@ export default function StaticPage({ title }) {
   const { settings } = useStore();
   const shopName = settings?.shop_name || "SVD Surgical";
 
-  if (String(title || "").toLowerCase() === "brands") {
+  if (String(title || "").toLowerCase().includes("brands")) {
     return <BrandsView />;
   }
 
