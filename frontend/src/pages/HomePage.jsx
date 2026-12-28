@@ -292,19 +292,19 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* 2. AUTO-SLIDING BANNERS (Loops every banner_interval seconds) */}
+      {/* 2. AUTO-SLIDING BANNERS (Full uncropped display, loops every banner_interval seconds) */}
       {banners.length > 0 && (
         <section
           className="relative w-full overflow-hidden"
           style={{ backgroundColor: "var(--brand-primary)" }}
         >
-          <div className="relative w-full aspect-[16/9] sm:aspect-[2/1] max-h-[560px]">
+          <div className="relative w-full aspect-[16/9]">
             {banners.map((b, i) => {
               const imgEl = (
                 <img
                   src={b.image}
                   alt={b.title || `Banner ${i + 1}`}
-                  className="w-full h-full object-cover object-center"
+                  className="w-full h-full object-contain object-center"
                 />
               );
               const isExternal = /^https?:\/\//i.test(b.link || "");
