@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import {
   ArrowRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Flame,
   Headphones,
   Mail,
@@ -29,8 +31,38 @@ export default function HomePage() {
   const [activeCat, setActiveCat] = useState("all");
   const [addedId, setAddedId] = useState(null);
   const [quickProduct, setQuickProduct] = useState(null);
+  const [bannerIdx, setBannerIdx] = useState(0);
 
   const heroCardRef = useRef(null);
+
+  // Uploaded banners from Admin -> Settings -> Home Page Banners
+  const banners = useMemo(() => {
+    const raw = settings?.banners;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((b) =>
+        typeof b === "string"
+          ? { image: b, link: "/products", title: "" }
+          : {
+              image: b?.image || b?.url || "",
+              link: b?.link || "/products",
+              title: b?.title || "",
+            }
+      )
+      .filter((b) => b.image);
+  }, [settings?.banners]);
+
+  useEffect(() => {
+    if (bannerIdx >= banners.length) setBannerIdx(0);
+  }, [banners.length, bannerIdx]);
+
+  useEffect(() => {
+    if (banners.length <= 1) return;
+    const timer = setInterval(() => {
+      setBannerIdx((prev) => (prev + 1) % banners.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [banners.length]);
 
   function handleHeroMove(e) {
     const el = heroCardRef.current;
@@ -85,7 +117,11 @@ export default function HomePage() {
   }, [products]);
 
   const featuredHeroProduct = useMemo(() => {
-    return products.find((p) => p.featured && p.images?.[0]) || products.find((p) => p.images?.[0]) || null;
+    return (
+      products.find((p) => p.featured && p.images?.[0]) ||
+      products.find((p) => p.images?.[0]) ||
+      null
+    );
   }, [products]);
 
   function handleQuickAdd(e, product) {
@@ -131,10 +167,17 @@ export default function HomePage() {
       <div
         key={p.id}
         onClick={() => setQuickProduct(p)}
-        className="group cursor-pointer bg-white border border-neutral-200 rounded-2xl overflow-hidden flex flex-col hover:border-black hover:shadow-xl transition"
+        className="group cursor-pointer rounded-2xl overflow-hidden flex flex-col border transition hover:shadow-xl"
+        style={{
+          backgroundColor: "var(--brand-surface)",
+          borderColor: "color-mix(in srgb, var(--brand-text) 14%, transparent)",
+        }}
       >
         {/* Image Box */}
-        <div className="relative aspect-square bg-[#f4f4f5] overflow-hidden">
+        <div
+          className="relative aspect-square overflow-hidden"
+          style={{ backgroundColor: "color-mix(in srgb, var(--brand-bg) 90%, var(--brand-primary) 5%)" }}
+        >
           {p.images?.[0] ? (
             <img
               src={p.images[0]}
@@ -143,27 +186,35 @@ export default function HomePage() {
               className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-neutral-400 text-xs font-semibold uppercase">
+            <div className="w-full h-full flex items-center justify-center opacity-50 text-xs font-semibold uppercase">
               No Image
             </div>
           )}
 
-          {/* Top Left Red Discount Badge */}
+          {/* Top Left Discount Badge */}
           {hasDiscount && (
-            <span className="absolute top-2.5 left-2.5 bg-[#dc2626] text-white text-[10px] sm:text-[11px] font-black px-2 py-0.5 rounded-full shadow">
+            <span
+              className="absolute top-2.5 left-2.5 text-white text-[10px] sm:text-[11px] font-black px-2 py-0.5 rounded-full shadow"
+              style={{ backgroundColor: "var(--brand-accent)" }}
+            >
               -{discountPercent}%
             </span>
           )}
 
           {/* Top Right Status Pill */}
           <span
-            className={`absolute top-2.5 right-2.5 text-[9px] sm:text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+            className="absolute top-2.5 right-2.5 text-[9px] sm:text-[10px] font-bold uppercase px-2 py-0.5 rounded-full"
+            style={
               p.stock <= 0
-                ? "bg-black text-white"
+                ? { backgroundColor: "var(--brand-primary)", color: "#ffffff" }
                 : isLow
-                ? "bg-amber-400 text-black"
-                : "bg-white/95 text-black border border-neutral-200"
-            }`}
+                ? { backgroundColor: "#fbbf24", color: "#0a0a0a" }
+                : {
+                    backgroundColor: "var(--brand-surface)",
+                    color: "var(--brand-text)",
+                    border: "1px solid color-mix(in srgb, var(--brand-text) 15%, transparent)",
+                  }
+            }
           >
             {p.stock <= 0 ? "Out of Stock" : isLow ? "Low Stock" : "In Stock"}
           </span>
@@ -171,24 +222,35 @@ export default function HomePage() {
 
         {/* Info */}
         <div className="p-3 sm:p-4 flex flex-col flex-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#dc2626] truncate">
+          <div
+            className="text-[10px] font-bold uppercase tracking-wider truncate"
+            style={{ color: "var(--brand-accent)" }}
+          >
             {p.brand || shopName}
           </div>
-          <h3 className="text-xs sm:text-sm font-bold text-black line-clamp-2 mt-0.5 min-h-[2.2em]">
+          <h3
+            className="text-xs sm:text-sm font-bold line-clamp-2 mt-0.5 min-h-[2.2em]"
+            style={{ color: "var(--brand-text)" }}
+          >
             {p.name}
           </h3>
 
-          {/* Price Row (Audionic Style) */}
+          {/* Price Row */}
           <div className="mt-2 mb-3">
-            <div className="text-sm sm:text-base font-black text-black">
+            <div
+              className="text-sm sm:text-base font-black"
+              style={{ color: "var(--brand-text)" }}
+            >
               {currency} {finalPrice.toLocaleString()}
             </div>
             {hasDiscount && (
               <div className="flex items-center gap-1.5 text-[11px]">
-                <span className="text-neutral-400 line-through">
+                <span className="opacity-45 line-through" style={{ color: "var(--brand-text)" }}>
                   {currency} {Number(p.price).toLocaleString()}
                 </span>
-                <span className="text-[#dc2626] font-extrabold">{discountPercent}% off</span>
+                <span className="font-extrabold" style={{ color: "var(--brand-accent)" }}>
+                  {discountPercent}% off
+                </span>
               </div>
             )}
           </div>
@@ -197,13 +259,14 @@ export default function HomePage() {
             type="button"
             disabled={p.stock <= 0}
             onClick={(e) => handleQuickAdd(e, p)}
-            className={`mt-auto w-full py-2.5 rounded-xl text-[11px] sm:text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 transition ${
+            className="mt-auto w-full py-2.5 rounded-xl text-[11px] sm:text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 transition hover:opacity-90"
+            style={
               addedId === p.id
-                ? "bg-emerald-600 text-white"
+                ? { backgroundColor: "#059669", color: "#ffffff" }
                 : p.stock <= 0
-                ? "bg-neutral-200 text-neutral-500 cursor-not-allowed"
-                : "bg-[#0a0a0a] hover:bg-[#dc2626] text-white"
-            }`}
+                ? { backgroundColor: "#e5e7eb", color: "#6b7280", cursor: "not-allowed" }
+                : { backgroundColor: "var(--brand-primary)", color: "#ffffff" }
+            }
           >
             {addedId === p.id ? (
               <>
@@ -221,7 +284,10 @@ export default function HomePage() {
   }
 
   return (
-    <div className="bg-white text-[#0a0a0a] pb-14">
+    <div
+      className="pb-14 min-h-screen"
+      style={{ backgroundColor: "var(--brand-bg)", color: "var(--brand-text)" }}
+    >
       <style>{`
         @keyframes svdMarquee {
           0% { transform: translateX(0%); }
@@ -237,48 +303,148 @@ export default function HomePage() {
         }
       `}</style>
 
-      {/* 1. Audionic-style Black/Red Scrolling Marquee Announcement Bar */}
-      <div className="bg-[#0a0a0a] text-white overflow-hidden py-2.5 border-b-2 border-[#dc2626]">
+      {/* 1. Scrolling Marquee Announcement Bar */}
+      <div
+        className="text-white overflow-hidden py-2.5 border-b-2"
+        style={{
+          backgroundColor: "var(--brand-primary)",
+          borderBottomColor: "var(--brand-accent)",
+        }}
+      >
         <div className="svd-marquee-track">
           {[...marqueeItems, ...marqueeItems].map((txt, idx) => (
             <span
               key={idx}
               className="text-[11px] sm:text-xs font-bold uppercase tracking-wider px-8 whitespace-nowrap flex items-center gap-2"
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#dc2626] inline-block" />
+              <span
+                className="w-1.5 h-1.5 rounded-full inline-block"
+                style={{ backgroundColor: "var(--brand-accent)" }}
+              />
               {txt}
             </span>
           ))}
         </div>
       </div>
 
-      {/* 2. Bold Black / Red / White Hero Banner */}
-      <section className="bg-[#0a0a0a] text-white relative overflow-hidden">
-        <div className="pointer-events-none absolute top-0 right-0 w-96 h-96 bg-[#dc2626]/20 rounded-full blur-3xl" />
+      {/* 2. AUTO-SLIDING UPLOADED BANNERS (Shows when banners are added in Admin Settings) */}
+      {banners.length > 0 && (
+        <section
+          className="relative w-full overflow-hidden"
+          style={{ backgroundColor: "var(--brand-primary)" }}
+        >
+          <div className="relative w-full aspect-[16/9] sm:aspect-[2/1] max-h-[540px]">
+            {banners.map((b, i) => {
+              const imgEl = (
+                <img
+                  src={b.image}
+                  alt={b.title || `Banner ${i + 1}`}
+                  className="w-full h-full object-cover object-center"
+                />
+              );
+              const isExternal = /^https?:\/\//i.test(b.link || "");
+              return (
+                <div
+                  key={i}
+                  className={`absolute inset-0 transition-opacity duration-700 ${
+                    i === bannerIdx ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
+                  }`}
+                >
+                  {b.link ? (
+                    isExternal ? (
+                      <a href={b.link} target="_blank" rel="noreferrer" className="block w-full h-full">
+                        {imgEl}
+                      </a>
+                    ) : (
+                      <Link to={b.link} className="block w-full h-full">
+                        {imgEl}
+                      </Link>
+                    )
+                  ) : (
+                    imgEl
+                  )}
+                </div>
+              );
+            })}
+
+            {banners.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setBannerIdx((s) => (s - 1 + banners.length) % banners.length)}
+                  aria-label="Previous banner"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 bg-black/50 hover:bg-black/80 text-white p-2 rounded-full transition"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBannerIdx((s) => (s + 1) % banners.length)}
+                  aria-label="Next banner"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 bg-black/50 hover:bg-black/80 text-white p-2 rounded-full transition"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex gap-2">
+                  {banners.map((_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setBannerIdx(i)}
+                      aria-label={`Go to slide ${i + 1}`}
+                      className="h-2 rounded-full transition-all"
+                      style={{
+                        width: i === bannerIdx ? "28px" : "8px",
+                        backgroundColor:
+                          i === bannerIdx ? "var(--brand-accent)" : "rgba(255,255,255,0.6)",
+                      }}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 3. Hero Section (Live Theme Colors) */}
+      <section
+        className="text-white relative overflow-hidden"
+        style={{ backgroundColor: "var(--brand-primary)" }}
+      >
+        <div
+          className="pointer-events-none absolute top-0 right-0 w-96 h-96 rounded-full blur-3xl opacity-25"
+          style={{ backgroundColor: "var(--brand-accent)" }}
+        />
         <div className="max-w-7xl mx-auto px-4 py-10 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative">
           <div className="lg:col-span-7 space-y-5">
-            <span className="inline-flex items-center gap-1.5 bg-[#dc2626] text-white text-[10px] sm:text-xs font-black uppercase tracking-widest px-3.5 py-1.5 rounded-full">
+            <span
+              className="inline-flex items-center gap-1.5 text-white text-[10px] sm:text-xs font-black uppercase tracking-widest px-3.5 py-1.5 rounded-full"
+              style={{ backgroundColor: "var(--brand-accent)" }}
+            >
               <Zap className="w-3.5 h-3.5" /> {heroBadge}
             </span>
 
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black uppercase leading-[1.05] tracking-tight">
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black uppercase leading-[1.05] tracking-tight text-white">
               {heroTitle}
             </h1>
 
-            <p className="text-sm sm:text-base text-neutral-300 max-w-xl leading-relaxed">
+            <p className="text-sm sm:text-base text-white/75 max-w-xl leading-relaxed">
               {heroSubtitle}
             </p>
 
             <div className="flex flex-wrap gap-3 pt-1">
               <Link
                 to="/products"
-                className="inline-flex items-center gap-2 bg-[#dc2626] hover:bg-red-700 text-white font-black uppercase tracking-wider px-7 py-3.5 rounded-xl text-xs sm:text-sm shadow-lg transition"
+                className="inline-flex items-center gap-2 text-white font-black uppercase tracking-wider px-7 py-3.5 rounded-xl text-xs sm:text-sm shadow-lg transition hover:opacity-90"
+                style={{ backgroundColor: "var(--brand-accent)" }}
               >
                 {heroCta} <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 to="/brands"
-                className="inline-flex items-center gap-2 bg-white text-black hover:bg-neutral-200 font-black uppercase tracking-wider px-7 py-3.5 rounded-xl text-xs sm:text-sm transition"
+                className="inline-flex items-center gap-2 font-black uppercase tracking-wider px-7 py-3.5 rounded-xl text-xs sm:text-sm transition hover:opacity-90"
+                style={{ backgroundColor: "#ffffff", color: "var(--brand-primary)" }}
               >
                 Explore Brands
               </Link>
@@ -291,9 +457,13 @@ export default function HomePage() {
               ref={heroCardRef}
               onMouseMove={handleHeroMove}
               onMouseLeave={handleHeroLeave}
-              className="w-full max-w-sm bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl transition-transform duration-200 ease-out"
+              className="w-full max-w-sm rounded-3xl p-4 shadow-2xl transition-transform duration-200 ease-out border"
+              style={{
+                backgroundColor: "color-mix(in srgb, var(--brand-primary) 85%, #ffffff 10%)",
+                borderColor: "rgba(255,255,255,0.14)",
+              }}
             >
-              <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-neutral-800 flex items-center justify-center">
+              <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-black/30 flex items-center justify-center">
                 {heroImage ? (
                   <img
                     src={heroImage}
@@ -303,12 +473,18 @@ export default function HomePage() {
                 ) : (
                   <div className="text-center p-6">
                     <div className="text-3xl font-black text-white">{shopName}</div>
-                    <div className="text-xs text-[#dc2626] font-bold uppercase mt-1">
+                    <div
+                      className="text-xs font-bold uppercase mt-1"
+                      style={{ color: "var(--brand-accent)" }}
+                    >
                       Certified Quality
                     </div>
                   </div>
                 )}
-                <span className="absolute top-2.5 left-2.5 bg-[#dc2626] text-white text-[10px] font-black uppercase px-2.5 py-1 rounded-full">
+                <span
+                  className="absolute top-2.5 left-2.5 text-white text-[10px] font-black uppercase px-2.5 py-1 rounded-full"
+                  style={{ backgroundColor: "var(--brand-accent)" }}
+                >
                   Featured
                 </span>
               </div>
@@ -319,7 +495,10 @@ export default function HomePage() {
                     <div className="font-bold text-sm text-white truncate">
                       {featuredHeroProduct.name}
                     </div>
-                    <div className="text-xs font-extrabold text-[#dc2626]">
+                    <div
+                      className="text-xs font-extrabold"
+                      style={{ color: "var(--brand-accent)" }}
+                    >
                       {currency}{" "}
                       {Number(
                         featuredHeroProduct.discount_price || featuredHeroProduct.price
@@ -328,7 +507,8 @@ export default function HomePage() {
                   </div>
                   <button
                     onClick={(e) => handleQuickAdd(e, featuredHeroProduct)}
-                    className="shrink-0 bg-white hover:bg-[#dc2626] hover:text-white text-black font-black text-xs uppercase px-4 py-2 rounded-lg transition"
+                    className="shrink-0 font-black text-xs uppercase px-4 py-2 rounded-lg transition hover:opacity-90"
+                    style={{ backgroundColor: "var(--brand-accent)", color: "#ffffff" }}
                   >
                     {addedId === featuredHeroProduct.id ? "Added!" : "Buy"}
                   </button>
@@ -339,24 +519,45 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 3. Audionic-style 4-Column Stats & Trust Strip */}
-      <section className="bg-[#f4f4f5] border-b border-neutral-200">
+      {/* 4. 4-Column Stats & Trust Strip */}
+      <section
+        className="border-b"
+        style={{
+          backgroundColor: "var(--brand-surface)",
+          borderBottomColor: "color-mix(in srgb, var(--brand-text) 12%, transparent)",
+        }}
+      >
         <div className="max-w-7xl mx-auto px-4 py-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             { icon: ShieldCheck, value: "100%", label: "GENUINE QUALITY" },
-            { icon: Truck, value: "FREE DELIVERY", label: `OVER ${currency} ${Number(settings?.free_delivery_min || 15000).toLocaleString()}` },
+            {
+              icon: Truck,
+              value: "FREE DELIVERY",
+              label: `OVER ${currency} ${Number(settings?.free_delivery_min || 15000).toLocaleString()}`,
+            },
             { icon: Zap, value: "OTP VERIFIED", label: "SECURE ORDERS" },
             { icon: Headphones, value: settings?.phone || "03161397481", label: "DIRECT SUPPORT" },
           ].map((item) => {
             const Icon = item.icon;
             return (
               <div key={item.label} className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
-                  <Icon className="w-5 h-5 text-[#dc2626]" />
+                <div
+                  className="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: "var(--brand-primary)" }}
+                >
+                  <Icon className="w-5 h-5" style={{ color: "var(--brand-accent)" }} />
                 </div>
                 <div className="min-w-0">
-                  <div className="font-black text-xs sm:text-sm text-black truncate">{item.value}</div>
-                  <div className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider truncate">
+                  <div
+                    className="font-black text-xs sm:text-sm truncate"
+                    style={{ color: "var(--brand-text)" }}
+                  >
+                    {item.value}
+                  </div>
+                  <div
+                    className="text-[10px] font-bold opacity-60 uppercase tracking-wider truncate"
+                    style={{ color: "var(--brand-text)" }}
+                  >
                     {item.label}
                   </div>
                 </div>
@@ -366,17 +567,21 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 4. Flash Deals / Discount Spotlight (only shows if discounted products exist) */}
+      {/* 5. Flash Deals / Discount Spotlight */}
       {discountedProducts.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 pt-10 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight flex items-center gap-2">
-              <Flame className="w-6 h-6 text-[#dc2626]" />
+            <h2
+              className="text-xl sm:text-2xl font-black uppercase tracking-tight flex items-center gap-2"
+              style={{ color: "var(--brand-text)" }}
+            >
+              <Flame className="w-6 h-6" style={{ color: "var(--brand-accent)" }} />
               Hot Deals & Offers
             </h2>
             <Link
-              to="/products"
-              className="text-xs font-black uppercase tracking-wider text-[#dc2626] hover:underline"
+              to="/products?category=sale"
+              className="text-xs font-black uppercase tracking-wider hover:underline"
+              style={{ color: "var(--brand-accent)" }}
             >
               View All →
             </Link>
@@ -387,20 +592,24 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 5. Popular Products with Live Category Tabs */}
+      {/* 6. Popular Products with Live Category Tabs */}
       <section className="max-w-7xl mx-auto px-4 pt-12 space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">
+            <h2
+              className="text-xl sm:text-2xl font-black uppercase tracking-tight"
+              style={{ color: "var(--brand-text)" }}
+            >
               Popular Products
             </h2>
-            <p className="text-xs sm:text-sm text-neutral-500">
+            <p className="text-xs sm:text-sm opacity-60" style={{ color: "var(--brand-text)" }}>
               Filter by category without leaving the home page.
             </p>
           </div>
           <Link
             to="/products"
-            className="text-xs font-black uppercase tracking-wider bg-black hover:bg-[#dc2626] text-white px-4 py-2 rounded-lg transition"
+            className="text-xs font-black uppercase tracking-wider text-white px-4 py-2 rounded-lg transition hover:opacity-90"
+            style={{ backgroundColor: "var(--brand-primary)" }}
           >
             All Products →
           </Link>
@@ -410,11 +619,16 @@ export default function HomePage() {
         <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
           <button
             onClick={() => setActiveCat("all")}
-            className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-black uppercase tracking-wider transition ${
+            className="whitespace-nowrap px-4 py-2 rounded-full text-xs font-black uppercase tracking-wider transition"
+            style={
               activeCat === "all"
-                ? "bg-[#dc2626] text-white"
-                : "bg-[#f4f4f5] text-black hover:bg-black hover:text-white"
-            }`}
+                ? { backgroundColor: "var(--brand-accent)", color: "#ffffff" }
+                : {
+                    backgroundColor: "var(--brand-surface)",
+                    color: "var(--brand-text)",
+                    border: "1px solid color-mix(in srgb, var(--brand-text) 15%, transparent)",
+                  }
+            }
           >
             All
           </button>
@@ -422,11 +636,16 @@ export default function HomePage() {
             <button
               key={cat.id}
               onClick={() => setActiveCat(cat.id)}
-              className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-black uppercase tracking-wider transition ${
+              className="whitespace-nowrap px-4 py-2 rounded-full text-xs font-black uppercase tracking-wider transition"
+              style={
                 activeCat === cat.id
-                  ? "bg-[#dc2626] text-white"
-                  : "bg-[#f4f4f5] text-black hover:bg-black hover:text-white"
-              }`}
+                  ? { backgroundColor: "var(--brand-accent)", color: "#ffffff" }
+                  : {
+                      backgroundColor: "var(--brand-surface)",
+                      color: "var(--brand-text)",
+                      border: "1px solid color-mix(in srgb, var(--brand-text) 15%, transparent)",
+                    }
+              }
             >
               {cat.name}
             </button>
@@ -450,14 +669,21 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* 6. Trusted Brands Grid */}
+      {/* 7. Trusted Brands Grid */}
       {brands.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 pt-12 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">
+            <h2
+              className="text-xl sm:text-2xl font-black uppercase tracking-tight"
+              style={{ color: "var(--brand-text)" }}
+            >
               Trusted Brands
             </h2>
-            <Link to="/brands" className="text-xs font-black uppercase text-[#dc2626] hover:underline">
+            <Link
+              to="/brands"
+              className="text-xs font-black uppercase hover:underline"
+              style={{ color: "var(--brand-accent)" }}
+            >
               See All →
             </Link>
           </div>
@@ -466,11 +692,16 @@ export default function HomePage() {
               <Link
                 key={b.id || b.name}
                 to="/brands"
-                className="bg-[#f4f4f5] hover:bg-black hover:text-white border border-neutral-200 rounded-2xl p-4 text-center transition"
+                className="border rounded-2xl p-4 text-center transition hover:shadow-md"
+                style={{
+                  backgroundColor: "var(--brand-surface)",
+                  color: "var(--brand-text)",
+                  borderColor: "color-mix(in srgb, var(--brand-text) 14%, transparent)",
+                }}
               >
                 <div className="font-black text-sm uppercase tracking-wide">{b.name}</div>
                 {b.description && (
-                  <p className="text-[11px] opacity-75 line-clamp-1 mt-1">{b.description}</p>
+                  <p className="text-[11px] opacity-65 line-clamp-1 mt-1">{b.description}</p>
                 )}
               </Link>
             ))}
@@ -478,25 +709,33 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 7. Dark Bulk / Hospital Supply Banner (Admin-Editable) */}
+      {/* 8. Dark Bulk / Hospital Supply Banner (Admin-Editable) */}
       <section className="max-w-7xl mx-auto px-4 pt-12">
-        <div className="bg-[#0a0a0a] text-white rounded-3xl p-7 sm:p-11 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border-l-8 border-[#dc2626]">
+        <div
+          className="text-white rounded-3xl p-7 sm:p-11 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border-l-8"
+          style={{
+            backgroundColor: "var(--brand-primary)",
+            borderLeftColor: "var(--brand-accent)",
+          }}
+        >
           <div className="space-y-2 max-w-xl">
-            <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white">
               {bulkTitle}
             </h2>
-            <p className="text-sm text-neutral-300">{bulkSubtitle}</p>
+            <p className="text-sm text-white/75">{bulkSubtitle}</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <a
               href={`tel:${settings?.phone || "03161397481"}`}
-              className="inline-flex items-center gap-2 bg-[#dc2626] hover:bg-red-700 text-white font-black uppercase px-5 py-3 rounded-xl text-xs sm:text-sm transition"
+              className="inline-flex items-center gap-2 text-white font-black uppercase px-5 py-3 rounded-xl text-xs sm:text-sm transition hover:opacity-90"
+              style={{ backgroundColor: "var(--brand-accent)" }}
             >
               <Phone className="w-4 h-4" /> {settings?.phone || "03161397481"}
             </a>
             <a
               href={`mailto:${settings?.email || "harshrohra573@gmail.com"}`}
-              className="inline-flex items-center gap-2 bg-white hover:bg-neutral-200 text-black font-black uppercase px-5 py-3 rounded-xl text-xs sm:text-sm transition"
+              className="inline-flex items-center gap-2 font-black uppercase px-5 py-3 rounded-xl text-xs sm:text-sm transition hover:opacity-90"
+              style={{ backgroundColor: "#ffffff", color: "var(--brand-primary)" }}
             >
               <Mail className="w-4 h-4" /> Email Us
             </a>
@@ -511,16 +750,18 @@ export default function HomePage() {
           onClick={() => setQuickProduct(null)}
         >
           <div
-            className="bg-white rounded-2xl max-w-2xl w-full overflow-hidden grid grid-cols-1 sm:grid-cols-2 relative shadow-2xl"
+            className="rounded-2xl max-w-2xl w-full overflow-hidden grid grid-cols-1 sm:grid-cols-2 relative shadow-2xl"
+            style={{ backgroundColor: "var(--brand-surface)", color: "var(--brand-text)" }}
             onClick={(e) => e.stopPropagation()}
           >
             <button
               onClick={() => setQuickProduct(null)}
-              className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-black text-white flex items-center justify-center"
+              className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full text-white flex items-center justify-center"
+              style={{ backgroundColor: "var(--brand-primary)" }}
             >
               <X className="w-4 h-4" />
             </button>
-            <div className="aspect-square bg-[#f4f4f5]">
+            <div className="aspect-square" style={{ backgroundColor: "var(--brand-bg)" }}>
               {quickProduct.images?.[0] ? (
                 <img
                   src={quickProduct.images[0]}
@@ -528,32 +769,37 @@ export default function HomePage() {
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-neutral-400 text-xs">
+                <div className="w-full h-full flex items-center justify-center opacity-50 text-xs">
                   No Image
                 </div>
               )}
             </div>
             <div className="p-5 flex flex-col">
-              <div className="text-[11px] uppercase tracking-wider text-[#dc2626] font-black">
+              <div
+                className="text-[11px] uppercase tracking-wider font-black"
+                style={{ color: "var(--brand-accent)" }}
+              >
                 {quickProduct.brand}{" "}
                 {categoryMap[quickProduct.category_id]
                   ? `• ${categoryMap[quickProduct.category_id]}`
                   : ""}
               </div>
-              <h3 className="text-lg font-black text-black mt-1">{quickProduct.name}</h3>
+              <h3 className="text-lg font-black mt-1" style={{ color: "var(--brand-text)" }}>
+                {quickProduct.name}
+              </h3>
               <div className="flex items-center gap-2 mt-2">
-                <span className="text-xl font-black text-black">
+                <span className="text-xl font-black" style={{ color: "var(--brand-text)" }}>
                   {currency}{" "}
                   {Number(quickProduct.discount_price || quickProduct.price).toLocaleString()}
                 </span>
                 {quickProduct.discount_price &&
                   Number(quickProduct.discount_price) < Number(quickProduct.price) && (
-                    <span className="text-sm text-neutral-400 line-through">
+                    <span className="text-sm opacity-45 line-through">
                       {currency} {Number(quickProduct.price).toLocaleString()}
                     </span>
                   )}
               </div>
-              <p className="text-xs text-neutral-600 mt-3 leading-relaxed">
+              <p className="text-xs opacity-70 mt-3 leading-relaxed">
                 {quickProduct.short_desc || "Certified medical & surgical equipment."}
               </p>
               <button
@@ -562,7 +808,8 @@ export default function HomePage() {
                   addToCart(quickProduct, 1);
                   setQuickProduct(null);
                 }}
-                className="mt-auto w-full bg-[#0a0a0a] hover:bg-[#dc2626] disabled:bg-neutral-300 text-white font-black uppercase py-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition"
+                className="mt-auto w-full disabled:opacity-40 text-white font-black uppercase py-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition hover:opacity-90"
+                style={{ backgroundColor: "var(--brand-primary)" }}
               >
                 <ShoppingBag className="w-4 h-4" />
                 {quickProduct.stock > 0 ? "Add to Cart" : "Out of Stock"}
