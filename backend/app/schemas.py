@@ -80,11 +80,20 @@ class ShopSettingsUpdate(BaseModel):
     email: str
     address: str
     currency: str = "PKR"
-    delivery_fee: float = 350
+    delivery_fee: float = 200
     free_delivery_min: float = 15000
     delivery_time: str = "2-4 working days"
     low_stock_threshold: int = 10
     payment_methods: List[PaymentMethod] = []
+    # Admin-editable Home Page fields
+    announcement_text: str = "Free delivery across Pakistan on orders above PKR 15,000"
+    hero_badge: str = "Trusted Medical & Surgical Supplier"
+    hero_title: str = "Precision Surgical & Medical Supplies"
+    hero_subtitle: str = "Genuine diagnostic devices, surgical instruments, disposables, and hospital equipment delivered nationwide."
+    hero_image: str = ""
+    hero_cta_text: str = "Shop Products"
+    bulk_title: str = "Need Bulk Supply for Your Clinic or Hospital?"
+    bulk_subtitle: str = "Get special wholesale rates, verified brands, and dedicated dispatch support."
 
 class BrandCreate(BaseModel):
     name: str = Field(..., min_length=1)
