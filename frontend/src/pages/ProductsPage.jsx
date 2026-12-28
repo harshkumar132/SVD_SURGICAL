@@ -82,7 +82,11 @@ export default function ProductsPage() {
         if (!hay.includes(q)) return false;
       }
 
-      if (categoryFilter !== "all") {
+      if (categoryFilter === "sale") {
+        if (!(p.discount_price && Number(p.discount_price) < Number(p.price))) return false;
+      } else if (categoryFilter === "new") {
+        if (!p.new_arrival) return false;
+      } else if (categoryFilter !== "all") {
         const catName = (categoryMap[p.category_id] || "").toLowerCase();
         const fv = categoryFilter.toLowerCase();
         if (String(p.category_id || "").toLowerCase() !== fv && catName !== fv) {

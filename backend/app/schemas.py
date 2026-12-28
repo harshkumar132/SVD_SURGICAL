@@ -94,6 +94,14 @@ class ShopSettingsUpdate(BaseModel):
     hero_cta_text: str = "Shop Products"
     bulk_title: str = "Need Bulk Supply for Your Clinic or Hospital?"
     bulk_subtitle: str = "Get special wholesale rates, verified brands, and dedicated dispatch support."
+    # Global Theme (applies across whole website)
+    primary_color: str = "#0a0a0a"
+    accent_color: str = "#dc2626"
+    bg_color: str = "#ffffff"
+    text_color: str = "#0a0a0a"
+    font_family: str = "Inter, system-ui, sans-serif"
+    # Multiple Home Page Banners
+    banners: List[Dict[str, str]] = []
 
 class BrandCreate(BaseModel):
     name: str = Field(..., min_length=1)

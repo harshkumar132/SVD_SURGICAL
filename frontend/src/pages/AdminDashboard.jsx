@@ -165,7 +165,7 @@ export default function AdminDashboard() {
   const [newAdminEmail, setNewAdminEmail] = useState("");
   const [newAdminPassword, setNewAdminPassword] = useState("");
 
-  // Settings form
+  // Settings form (includes Home Page + Theme + Banners)
   const [shopForm, setShopForm] = useState({
     shop_name: "SVD Surgical",
     tagline: "Precision Medical & Surgical Supplies",
@@ -179,8 +179,6 @@ export default function AdminDashboard() {
     delivery_time: "2-4 working days nationwide",
     low_stock_threshold: 10,
     payment_methods: [],
-
-
     announcement_text: "Free delivery across Pakistan on orders above PKR 15,000",
     hero_badge: "Trusted Medical & Surgical Supplier",
     hero_title: "Precision Surgical & Medical Supplies",
@@ -189,6 +187,12 @@ export default function AdminDashboard() {
     hero_cta_text: "Shop Products",
     bulk_title: "Need Bulk Supply for Your Clinic or Hospital?",
     bulk_subtitle: "Get special wholesale rates, verified brands, and dedicated dispatch support.",
+    primary_color: "#0a0a0a",
+    accent_color: "#dc2626",
+    bg_color: "#ffffff",
+    text_color: "#0a0a0a",
+    font_family: "Inter, system-ui, sans-serif",
+    banners: [],
   });
   const [savingSettings, setSavingSettings] = useState(false);
   const [msg, setMsg] = useState("");
@@ -208,6 +212,12 @@ export default function AdminDashboard() {
         delivery_fee: settings.delivery_fee ?? 200,
         free_delivery_min: settings.free_delivery_min ?? 15000,
         low_stock_threshold: settings.low_stock_threshold ?? 10,
+        primary_color: settings.primary_color || "#0a0a0a",
+        accent_color: settings.accent_color || "#dc2626",
+        bg_color: settings.bg_color || "#ffffff",
+        text_color: settings.text_color || "#0a0a0a",
+        font_family: settings.font_family || "Inter, system-ui, sans-serif",
+        banners: Array.isArray(settings.banners) ? settings.banners : [],
       }));
     }
   }, [settings]);
@@ -574,7 +584,7 @@ export default function AdminDashboard() {
     loadAll();
   }
 
-  // --- Brands (Name + Description) ---
+  // --- Brands ---
   async function handleAddBrand(e) {
     e.preventDefault();
     if (!newBrandName.trim()) return;
@@ -723,7 +733,7 @@ export default function AdminDashboard() {
         },
       });
       if (setSettings) setSettings(updated);
-      notify("Settings saved!");
+      notify("Settings & theme saved!");
     } catch (err) {
       notify(err.message || "Failed to save settings");
     } finally {
@@ -973,6 +983,34 @@ export default function AdminDashboard() {
               onChange={(e) => setForm({ ...form, short_desc: e.target.value })}
               className="border border-slate-300 rounded-xl px-3 py-2 text-sm md:col-span-2"
             />
+
+            {/* Featured / Best Seller / New Arrival Checkboxes */}
+            <div className="md:col-span-3 flex flex-wrap gap-5 text-xs font-semibold text-slate-700">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.featured)}
+                  onChange={(e) => setForm({ ...form, featured: e.target.checked })}
+                />
+                Featured
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.best_seller)}
+                  onChange={(e) => setForm({ ...form, best_seller: e.target.checked })}
+                />
+                Best Seller
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.new_arrival)}
+                  onChange={(e) => setForm({ ...form, new_arrival: e.target.checked })}
+                />
+                New Arrival
+              </label>
+            </div>
 
             {/* Multiple Image Upload */}
             <div className="md:col-span-3 border border-dashed border-slate-300 rounded-xl p-4 space-y-3 bg-slate-50">
@@ -1394,7 +1432,7 @@ export default function AdminDashboard() {
       )}
 
       {/* SETTINGS */}
-{tab === "settings" && (
+      {tab === "settings" && (
         <form onSubmit={handleSaveSettings} className="bg-white border border-slate-200 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
           <div>
             <label className="block text-xs font-semibold mb-1">Shop Name</label>
@@ -1471,6 +1509,147 @@ export default function AdminDashboard() {
               onChange={(e) => setShopForm({ ...shopForm, address: e.target.value })}
               className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
             />
+          </div>
+
+          {/* --- Website Theme (Global Colors & Font) --- */}
+          <div className="md:col-span-2 pt-4 mt-2 border-t border-slate-200">
+            <h3 className="text-base font-bold text-slate-900">Website Theme (Colors & Font)</h3>
+            <p className="text-xs text-slate-500">
+              Yahan change karne se poori website ka color aur font automatically badal jayega.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <input
+              type="color"
+              value={shopForm.primary_color || "#0a0a0a"}
+              onChange={(e) => setShopForm({ ...shopForm, primary_color: e.target.value })}
+              className="w-10 h-10 rounded cursor-pointer border border-slate-300"
+            />
+            <div className="text-xs">
+              <div className="font-semibold">Primary Color</div>
+              <div className="text-slate-500">{shopForm.primary_color || "#0a0a0a"}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <input
+              type="color"
+              value={shopForm.accent_color || "#dc2626"}
+              onChange={(e) => setShopForm({ ...shopForm, accent_color: e.target.value })}
+              className="w-10 h-10 rounded cursor-pointer border border-slate-300"
+            />
+            <div className="text-xs">
+              <div className="font-semibold">Accent / Sale Color</div>
+              <div className="text-slate-500">{shopForm.accent_color || "#dc2626"}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <input
+              type="color"
+              value={shopForm.bg_color || "#ffffff"}
+              onChange={(e) => setShopForm({ ...shopForm, bg_color: e.target.value })}
+              className="w-10 h-10 rounded cursor-pointer border border-slate-300"
+            />
+            <div className="text-xs">
+              <div className="font-semibold">Background Color</div>
+              <div className="text-slate-500">{shopForm.bg_color || "#ffffff"}</div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1">Website Font</label>
+            <select
+              value={shopForm.font_family || "Inter, system-ui, sans-serif"}
+              onChange={(e) => setShopForm({ ...shopForm, font_family: e.target.value })}
+              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
+            >
+              <option value="Inter, system-ui, sans-serif">Inter (Modern Clean)</option>
+              <option value="Poppins, system-ui, sans-serif">Poppins (Bold Retail)</option>
+              <option value="Roboto, system-ui, sans-serif">Roboto (Classic)</option>
+              <option value="Montserrat, system-ui, sans-serif">Montserrat (Sharp)</option>
+              <option value="Georgia, serif">Georgia (Elegant Serif)</option>
+            </select>
+          </div>
+
+          {/* --- Home Page Banners (Recommended: 1600x800 px) --- */}
+          <div className="md:col-span-2 pt-4 mt-2 border-t border-slate-200 space-y-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Home Page Banners</h3>
+              <p className="text-xs text-slate-500">
+                Recommended size: <strong>1600 × 800 px</strong> (Desktop & Mobile) ya <strong>1920 × 700 px</strong> (Wide).
+              </p>
+            </div>
+
+            <label className="inline-block bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer">
+              + Upload Banner Image
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const dataUrl = await compressImageToDataUrl(file, 1400, 0.8);
+                    setShopForm((prev) => ({
+                      ...prev,
+                      banners: [
+                        ...(prev.banners || []),
+                        { image: dataUrl, title: "", link: "/products" },
+                      ],
+                    }));
+                    notify("Banner added — click Save Settings!");
+                  } catch {
+                    notify("Banner upload failed");
+                  }
+                  e.target.value = "";
+                }}
+              />
+            </label>
+
+            {(shopForm.banners || []).length > 0 && (
+              <div className="space-y-2">
+                {shopForm.banners.map((b, idx) => (
+                  <div key={idx} className="flex flex-wrap items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    <img src={b.image} alt="" className="w-24 h-12 object-cover rounded-lg border" />
+                    <input
+                      value={b.title || ""}
+                      placeholder="Banner title (optional)"
+                      onChange={(e) => {
+                        const copy = [...shopForm.banners];
+                        copy[idx] = { ...copy[idx], title: e.target.value };
+                        setShopForm({ ...shopForm, banners: copy });
+                      }}
+                      className="flex-1 min-w-[140px] border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                    />
+                    <input
+                      value={b.link || "/products"}
+                      placeholder="/products"
+                      onChange={(e) => {
+                        const copy = [...shopForm.banners];
+                        copy[idx] = { ...copy[idx], link: e.target.value };
+                        setShopForm({ ...shopForm, banners: copy });
+                      }}
+                      className="w-28 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShopForm({
+                          ...shopForm,
+                          banners: shopForm.banners.filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="text-xs text-red-600 font-semibold hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* --- Admin-Editable Home Page Content --- */}
@@ -1611,6 +1790,6 @@ export default function AdminDashboard() {
           </div>
         </form>
       )}
-          </div>
+    </div>
   );
 }

@@ -2,12 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Global Theme — yahan ya Admin Settings se change karne par poori website update hogi */
 :root {
-  --brand-navy: #0b1220;
-  --brand-teal: #0d9488;
-  --brand-cyan: #06b6d4;
-  --brand-ice: #f4f7fa;
-  --brand-card: #ffffff;
+  --brand-primary: #0a0a0a;   /* Jet Black (buttons, hero, header accents) */
+  --brand-accent: #dc2626;    /* Signature Red (sale badges, highlights) */
+  --brand-bg: #ffffff;        /* Main page background */
+  --brand-surface: #f4f4f5;   /* Soft card / section background */
+  --brand-text: #0a0a0a;      /* Main text color */
+  --brand-font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
@@ -16,17 +18,13 @@
   }
 
   body {
-    background-color: var(--brand-ice);
-    background-image:
-      radial-gradient(circle at 12% 10%, rgba(13, 148, 136, 0.08), transparent 35%),
-      radial-gradient(circle at 88% 18%, rgba(6, 182, 212, 0.09), transparent 38%),
-      radial-gradient(circle at 50% 95%, rgba(11, 18, 32, 0.05), transparent 40%);
-    background-attachment: fixed;
-    color: var(--brand-navy);
+    background-color: var(--brand-bg);
+    color: var(--brand-text);
+    font-family: var(--brand-font);
     -webkit-font-smoothing: antialiased;
   }
 
-  /* Smooth entrance (no 3D perspective on main so form buttons always click reliably) */
+  /* Smooth entrance (no 3D perspective on main so buttons always click reliably) */
   main {
     animation: pageEnter 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
@@ -52,10 +50,8 @@
   .bg-white.border:hover,
   .bg-white.rounded-2xl:hover,
   .bg-white.rounded-xl:hover {
-    box-shadow:
-      0 18px 32px -14px rgba(11, 18, 32, 0.14),
-      0 6px 14px -8px rgba(13, 148, 136, 0.2);
-    border-color: rgba(13, 148, 136, 0.4);
+    box-shadow: 0 18px 32px -14px rgba(10, 10, 10, 0.16);
+    border-color: color-mix(in srgb, var(--brand-accent) 45%, transparent);
   }
 }
 
@@ -75,6 +71,25 @@ button:not(:disabled):active {
   opacity: 0.88;
 }
 
+/* --- Dynamic Theme Helper Classes --- */
+.theme-primary-bg {
+  background-color: var(--brand-primary);
+  color: #ffffff;
+}
+
+.theme-accent-bg {
+  background-color: var(--brand-accent);
+  color: #ffffff;
+}
+
+.theme-accent-text {
+  color: var(--brand-accent);
+}
+
+.theme-surface-bg {
+  background-color: var(--brand-surface);
+}
+
 /* --- Opt-in 3D Effect ONLY for non-form showcase cards / hero images --- */
 .perspective-stage {
   perspective: 1200px;
@@ -87,9 +102,7 @@ button:not(:disabled):active {
 
 .card-3d:hover {
   transform: translateY(-6px) rotateX(3deg) rotateY(-3deg);
-  box-shadow:
-    0 24px 42px -15px rgba(11, 18, 32, 0.22),
-    0 0 24px rgba(6, 182, 212, 0.16);
+  box-shadow: 0 24px 42px -15px rgba(10, 10, 10, 0.24);
 }
 
 .float-3d {
@@ -97,19 +110,19 @@ button:not(:disabled):active {
 }
 
 .glass-panel {
-  background: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.82);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 18px 40px -18px rgba(11, 18, 32, 0.16);
+  box-shadow: 0 18px 40px -18px rgba(10, 10, 10, 0.16);
 }
 
 .btn-3d {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, #0b1220 0%, #0d9488 100%);
+  background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-accent) 100%);
   color: #ffffff;
-  box-shadow: 0 10px 22px -8px rgba(13, 148, 136, 0.55);
+  box-shadow: 0 10px 22px -8px rgba(220, 38, 38, 0.45);
 }
 
 .btn-3d::after {
@@ -125,8 +138,8 @@ button:not(:disabled):active {
   transform: translateX(100%);
 }
 
-.gradient-text-medical {
-  background: linear-gradient(135deg, #0b1220 0%, #0d9488 55%, #06b6d4 100%);
+.gradient-text-brand {
+  background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-accent) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
