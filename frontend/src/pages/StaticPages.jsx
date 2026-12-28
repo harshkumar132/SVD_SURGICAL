@@ -50,7 +50,7 @@ function BrandsView() {
     return counts;
   }, [products]);
 
-  // Merge Admin brands + any extra brands present only on products
+  // Show ONLY brands added in Admin -> Brands (products are used only for counting)
   const allBrands = useMemo(() => {
     const map = new Map();
     brands.forEach((b) => {
@@ -64,22 +64,8 @@ function BrandsView() {
         count: productCountByBrand[name.toLowerCase()] || 0,
       });
     });
-    products.forEach((p) => {
-      const name = String(p?.brand || "").trim();
-      if (!name) return;
-      const key = name.toLowerCase();
-      if (!map.has(key)) {
-        map.set(key, {
-          id: name,
-          name,
-          description: "Quality medical and surgical products.",
-          logo: "",
-          count: productCountByBrand[key] || 0,
-        });
-      }
-    });
     return Array.from(map.values());
-  }, [brands, products, productCountByBrand]);
+  }, [brands, productCountByBrand]);
 
   // Available starting letters for subtle active styling
   const availableLetters = useMemo(() => {
@@ -152,7 +138,7 @@ function BrandsView() {
             <Award className="w-9 h-9" style={{ color: "var(--brand-accent)" }} />
             <div>
               <div className="text-2xl font-black text-white leading-none">
-                {allBrands.length}+
+                {allBrands.length}
               </div>
               <div className="text-[11px] uppercase tracking-wider text-white/75 font-semibold mt-1">
                 Verified Brands
@@ -432,7 +418,7 @@ export default function StaticPage({ title }) {
   const { settings } = useStore();
   const shopName = settings?.shop_name || "SVD Surgical";
 
-  if (String(title || "").toLowerCase().includes("brands")) {
+  if (String(title || "").toLowerCase().includes("brand")) {
     return <BrandsView />;
   }
 
