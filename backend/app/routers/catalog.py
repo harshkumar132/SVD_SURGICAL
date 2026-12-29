@@ -58,49 +58,70 @@ async def list_products(
     availability: Optional[str] = Query(None),
     max_price: Optional[float] = Query(None),
     sort: str = Query("featured"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    include_all_images: bool = Query(False),
 ):
-    db = get_db()
-    query: dict = {}
-    if category_id and category_id != "all":
-        query["category_id"] = category_id
-    if brand and brand != "all":
-        query["brand"] = brand
-    if availability == "in":
-        query["stock"] = {"$gt": 0}
-    elif availability == "out":
-        query["stock"] = {"$lte": 0}
-    if max_price is not None:
-        query["price"] = {"$lte": max_price}
-    if search:
-        query["$or"] = [
-            {"name": {"$regex": search, "$options": "i"}},
-            {"brand": {"$regex": search, "$options": "i"}},
-            {"model": {"$regex": search, "$options": "i"}},
-            {"short_desc": {"$regex": search, "$options": "i"}},
-        ]
+    try:
+        db = get_db()
+        query: dict = {}
+        if category_id and category_id != "all":
+            query["category_id"] = category_id
+        if brand and brand != "all":
+            query["brand"] = brand
+        if availability == "in":
+            query["stock"] = {"$gt": 0}
+        elif availability == "out":
+            query["stock"] = {"$lte": 0}
+        if max_price is not None:
+            query["price"] = {"$lte": max_price}
+        if search:
+            query["$or"] = [
+                {"name": {"$regex": search, "$options": "i"}},
+                {"brand": {"$regex": search, "$options": "i"}},
+                {"model": {"$regex": search, "$options": "i"}},
+                {"short_desc": {"$regex": search, "$options": "i"}},
+            ]
 
-    sort_spec = [("featured", -1), ("created_at", -1)]
-    if sort == "price-asc":
-        sort_spec = [("price", 1)]
-    elif sort == "price-desc":
-        sort_spec = [("price", -1)]
-    elif sort == "newest":
-        sort_spec = [("created_at", -1)]
-    elif sort == "best":
-        sort_spec = [("sold", -1)]
+        sort_spec = [("featured", -1), ("created_at", -1)]
+        if sort == "price-asc":
+            sort_spec = [("price", 1)]
+        elif sort == "price-desc":
+            sort_spec = [("price", -1)]
+        elif sort == "newest":
+            sort_spec = [("created_at", -1)]
+        elif sort == "best":
+            sort_spec = [("sold", -1)]
 
-    docs = await db.products.find(query).sort(sort_spec).to_list(500)
-    return [serialize(d) for d in docs]
+        # Sirf 1 cover image (images[0]) bhejein taake Vercel 4.5MB limit cross na ho
+        projection = None if include_all_images else {"images": {"$slice": 1}}
+
+        cursor = (
+            db.products.find(query, projection)
+            .sort(sort_spec)
+            .skip(skip)
+            .limit(limit)
+        )
+        docs = await cursor.to_list(length=limit)
+        return [serialize(d) for d in docs]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to load products: {str(e)}")
 
 
 @router.get("/products/{product_id}")
 async def get_product(product_id: str):
-    db = get_db()
-    doc = await db.products.find_one({"_id": ObjectId(product_id)})
-    if not doc:
-        raise HTTPException(status_code=404, detail="Product not found")
-    return serialize(doc)
-
+    if not ObjectId.is_valid(product_id):
+        raise HTTPException(status_code=400, detail="Invalid product ID")
+    try:
+        db = get_db()
+        doc = await db.products.find_one({"_id": ObjectId(product_id)})
+        if not doc:
+            raise HTTPException(status_code=404, detail="Product not found")
+        return serialize(doc)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to load product: {str(e)}")
 
 @router.post("/products", dependencies=[Depends(get_current_admin)])
 async def create_product(payload: ProductCreate):
