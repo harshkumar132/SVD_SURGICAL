@@ -1012,7 +1012,15 @@ export default function AdminDashboard() {
 
             {/* Multiple Image Upload */}
             <div className="md:col-span-3 border border-dashed border-slate-300 rounded-xl p-4 space-y-3 bg-slate-50">
-              <div className="flex flex-wrap items-center gap-3">
+              <div>
+                <h4 className="text-xs font-bold text-slate-900">Product Images</h4>
+                <p className="text-[11px] text-slate-500">
+                  Recommended size: <strong>1000 × 1000 px (1:1 Square)</strong> ya{" "}
+                  <strong>800 × 1000 px (4:5)</strong> • Format: <strong>JPG / WebP</strong> • Under{" "}
+                  <strong>500 KB</strong> • Plain white/light background.
+                </p>
+              </div>
+            <div className="flex flex-wrap items-center gap-3">
                 <label className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer">
                   {uploadingImgs ? "Uploading..." : "+ Upload Multiple Images"}
                   <input
