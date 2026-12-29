@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { X, ChevronLeft, ChevronRight, ShoppingBag, Minus, Plus, Loader2 } from "lucide-react";
+import {
+  X,
+  ChevronLeft,
+  ChevronRight,
+  ShoppingBag,
+  Minus,
+  Plus,
+  Loader2,
+  Pause,
+  Play,
+} from "lucide-react";
 import { apiRequest } from "../api/client";
 import { useStore } from "../context/StoreContext";
 
@@ -9,12 +19,16 @@ export default function ProductDetailModal({ product, onClose, categories = [] }
   const [activeIdx, setActiveIdx] = useState(0);
   const [qty, setQty] = useState(1);
   const [loadingImages, setLoadingImages] = useState(false);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
+  const [isHovered, setIsHovered] = useState(false);
 
   useEffect(() => {
     if (!product) return;
     setFullProduct(product);
     setActiveIdx(0);
     setQty(1);
+    setIsAutoPlaying(true);
+    setIsHovered(false);
 
     let cancelled = false;
     setLoadingImages(true);
@@ -34,15 +48,24 @@ export default function ProductDetailModal({ product, onClose, categories = [] }
     };
   }, [product?.id]);
 
-  if (!product) return null;
-
   const p = fullProduct || product;
   const images =
-    Array.isArray(p.images) && p.images.length > 0
+    p && Array.isArray(p.images) && p.images.length > 0
       ? p.images.filter(Boolean)
-      : p.image
+      : p?.image
       ? [p.image]
       : [];
+
+  // Auto-change images every 3 seconds unless paused or hovered
+  useEffect(() => {
+    if (!product || images.length <= 1 || !isAutoPlaying || isHovered) return;
+    const timer = setInterval(() => {
+      setActiveIdx((prev) => (prev + 1) % images.length);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [product, images.length, isAutoPlaying, isHovered]);
+
+  if (!product) return null;
 
   const currentImg = images[activeIdx] || images[0] || "";
   const categoryName =
@@ -57,10 +80,16 @@ export default function ProductDetailModal({ product, onClose, categories = [] }
   const currency = settings?.currency || "PKR";
 
   const handlePrev = () => {
+    setIsAutoPlaying(false);
     setActiveIdx((prev) => (prev - 1 + images.length) % images.length);
   };
   const handleNext = () => {
+    setIsAutoPlaying(false);
     setActiveIdx((prev) => (prev + 1) % images.length);
+  };
+  const handleThumbClick = (idx) => {
+    setIsAutoPlaying(false);
+    setActiveIdx(idx);
   };
 
   return (
@@ -81,14 +110,19 @@ export default function ProductDetailModal({ product, onClose, categories = [] }
           <X className="w-4 h-4" />
         </button>
 
-        {/* Left Side: Multi-Image Gallery */}
+        {/* Left Side: Auto-Sliding Multi-Image Gallery */}
         <div className="p-5 sm:p-6 bg-white flex flex-col items-center justify-center">
-          <div className="relative w-full aspect-square bg-white border border-zinc-100 rounded-xl overflow-hidden flex items-center justify-center">
+          <div
+            className="relative w-full aspect-square bg-white border border-zinc-100 rounded-xl overflow-hidden flex items-center justify-center"
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
+          >
             {currentImg ? (
               <img
+                key={activeIdx}
                 src={currentImg}
                 alt={`${p.name} - ${activeIdx + 1}`}
-                className="w-full h-full object-contain p-3"
+                className="w-full h-full object-contain p-3 transition-opacity duration-300"
               />
             ) : (
               <div className="text-sm text-zinc-400">No Image Available</div>
@@ -102,7 +136,7 @@ export default function ProductDetailModal({ product, onClose, categories = [] }
               </div>
             )}
 
-            {/* Prev / Next Arrows */}
+            {/* Prev / Next Arrows, Pause/Play & Counter */}
             {images.length > 1 && (
               <>
                 <button
@@ -119,7 +153,28 @@ export default function ProductDetailModal({ product, onClose, categories = [] }
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
-                <span className="absolute bottom-2.5 right-2.5 bg-black/70 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full">
+
+                {/* Pause / Play Auto-Slide Control */}
+                <button
+                  type="button"
+                  onClick={() => setIsAutoPlaying((v) => !v)}
+                  aria-label={isAutoPlaying ? "Pause slideshow" : "Play slideshow"}
+                  className="absolute bottom-2.5 left-2.5 bg-black/70 hover:bg-black/90 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 transition"
+                >
+                  {isAutoPlaying ? (
+                    <>
+                      <Pause className="w-3 h-3" />
+                      Pause
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3" />
+                      Auto
+                    </>
+                  )}
+                </button>
+
+                <span className="absolute bottom-2.5 right-2.5 bg-black/70 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full">
                   {activeIdx + 1} / {images.length}
                 </span>
               </>
@@ -132,7 +187,7 @@ export default function ProductDetailModal({ product, onClose, categories = [] }
               {images.map((img, idx) => (
                 <button
                   key={idx}
-                  onClick={() => setActiveIdx(idx)}
+                  onClick={() => handleThumbClick(idx)}
                   className={`w-16 h-16 rounded-lg border-2 overflow-hidden bg-white p-0.5 transition ${
                     idx === activeIdx
                       ? "border-[var(--brand-accent,#dc2626)] ring-1 ring-[var(--brand-accent,#dc2626)]"
@@ -150,7 +205,7 @@ export default function ProductDetailModal({ product, onClose, categories = [] }
           )}
         </div>
 
-        {/* Right Side: Product Details (NO WhatsApp Button) */}
+        {/* Right Side: Product Details */}
         <div className="p-6 sm:p-8 flex flex-col justify-center">
           <div className="text-xs font-bold uppercase tracking-wider text-[var(--brand-accent,#dc2626)] mb-1.5">
             {p.brand}
@@ -228,7 +283,7 @@ export default function ProductDetailModal({ product, onClose, categories = [] }
             </div>
           </div>
 
-          {/* Add to Cart Button (WhatsApp Removed) */}
+          {/* Add to Cart Button */}
           <button
             disabled={p.stock <= 0}
             onClick={() => {
