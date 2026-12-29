@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { SlidersHorizontal, X, Plus, Check, ShoppingBag, MessageCircle } from "lucide-react";
+import { SlidersHorizontal, Plus, Check } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { useStore } from "../context/StoreContext";
+import ProductDetailModal from "../components/ProductDetailModal";
 
 export default function ProductsPage() {
   const [searchParams] = useSearchParams();
   const { addToCart, settings } = useStore();
   const currency = settings?.currency || "Rs.";
-  const whatsappNumber = (settings?.whatsapp || "923161397481").replace(/\D/g, "");
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -32,8 +32,6 @@ export default function ProductsPage() {
 
   // Product detail modal
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [activeImage, setActiveImage] = useState(0);
-  const [detailQty, setDetailQty] = useState(1);
 
   useEffect(() => {
     const urlCat = searchParams.get("category");
@@ -44,15 +42,21 @@ export default function ProductsPage() {
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([
-      apiRequest("/products").catch(() => []),
-      apiRequest("/categories").catch(() => []),
-      apiRequest("/brands").catch(() => []),
+    Promise.allSettled([
+      apiRequest("/products"),
+      apiRequest("/categories"),
+      apiRequest("/brands"),
     ])
-      .then(([prodData, catData, brandData]) => {
-        setProducts(Array.isArray(prodData) ? prodData : []);
-        setCategories(Array.isArray(catData) ? catData : []);
-        setBrands(Array.isArray(brandData) ? brandData : []);
+      .then(([prodRes, catRes, brandRes]) => {
+        setProducts(
+          prodRes.status === "fulfilled" && Array.isArray(prodRes.value) ? prodRes.value : []
+        );
+        setCategories(
+          catRes.status === "fulfilled" && Array.isArray(catRes.value) ? catRes.value : []
+        );
+        setBrands(
+          brandRes.status === "fulfilled" && Array.isArray(brandRes.value) ? brandRes.value : []
+        );
       })
       .finally(() => setLoading(false));
   }, []);
@@ -145,12 +149,6 @@ export default function ProductsPage() {
     addToCart(product, 1);
     setAddedId(product.id);
     setTimeout(() => setAddedId((prev) => (prev === product.id ? null : prev)), 1200);
-  }
-
-  function openDetail(product) {
-    setSelectedProduct(product);
-    setActiveImage(0);
-    setDetailQty(1);
   }
 
   const gridClass =
@@ -423,7 +421,7 @@ export default function ProductsPage() {
                 <div
                   key={p.id}
                   className="group flex flex-col cursor-pointer"
-                  onClick={() => openDetail(p)}
+                  onClick={() => setSelectedProduct(p)}
                 >
                   {/* Image Box */}
                   <div
@@ -511,204 +509,12 @@ export default function ProductsPage() {
           </div>
         )}
 
-        {/* Product Detail Modal */}
-        {selectedProduct &&
-          (() => {
-            const p = selectedProduct;
-            const imgs = Array.isArray(p.images) && p.images.length > 0 ? p.images : [];
-            const hasDiscount = p.discount_price && Number(p.discount_price) < Number(p.price);
-            const finalPrice = Number(hasDiscount ? p.discount_price : p.price || 0);
-            const discountPercent = hasDiscount
-              ? Math.round(((Number(p.price) - Number(p.discount_price)) / Number(p.price)) * 100)
-              : 0;
-            const waText = encodeURIComponent(
-              `Assalam-o-Alaikum, I want to order:\n• ${p.name}${p.brand ? ` (${p.brand})` : ""}\n• Qty: ${detailQty}\n• Total: ${currency} ${(finalPrice * detailQty).toLocaleString()}`
-            );
-
-            return (
-              <div
-                className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3 sm:p-6"
-                onClick={() => setSelectedProduct(null)}
-              >
-                <div
-                  className="w-full max-w-3xl max-h-[90vh] overflow-y-auto grid grid-cols-1 md:grid-cols-2 relative shadow-2xl rounded-xl"
-                  style={{
-                    backgroundColor: "var(--brand-surface)",
-                    color: "var(--brand-text)",
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <button
-                    onClick={() => setSelectedProduct(null)}
-                    className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full text-white flex items-center justify-center transition"
-                    style={{ backgroundColor: "var(--brand-primary)" }}
-                    aria-label="Close"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-
-                  {/* Left: Image Gallery */}
-                  <div className="flex flex-col" style={{ backgroundColor: "var(--brand-bg)" }}>
-                    <div className="aspect-[4/5] w-full overflow-hidden">
-                      {imgs[activeImage] ? (
-                        <img
-                          src={imgs[activeImage]}
-                          alt={p.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center opacity-40 text-xs uppercase tracking-wider">
-                          No Image
-                        </div>
-                      )}
-                    </div>
-                    {imgs.length > 1 && (
-                      <div
-                        className="flex gap-2 p-2 border-t overflow-x-auto"
-                        style={{
-                          backgroundColor: "var(--brand-surface)",
-                          borderTopColor: "color-mix(in srgb, var(--brand-text) 15%, transparent)",
-                        }}
-                      >
-                        {imgs.map((src, idx) => (
-                          <button
-                            key={idx}
-                            onClick={() => setActiveImage(idx)}
-                            className="w-14 h-14 shrink-0 border-2 overflow-hidden"
-                            style={{
-                              borderColor:
-                                activeImage === idx ? "var(--brand-accent)" : "transparent",
-                            }}
-                          >
-                            <img src={src} alt="" className="w-full h-full object-cover" />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Right: Full Details */}
-                  <div className="p-5 sm:p-6 flex flex-col">
-                    <div
-                      className="text-[11px] uppercase tracking-wider font-bold mb-1"
-                      style={{ color: "var(--brand-accent)" }}
-                    >
-                      {p.brand || "SVD Surgical"}
-                      {p.model ? ` • ${p.model}` : ""}
-                    </div>
-
-                    <h2
-                      className="text-lg sm:text-xl font-bold uppercase tracking-wide mb-2"
-                      style={{ color: "var(--brand-text)" }}
-                    >
-                      {p.name}
-                    </h2>
-
-                    {categoryMap[p.category_id] && (
-                      <div className="text-[11px] opacity-65 mb-3">
-                        Category:{" "}
-                        <span className="font-semibold opacity-100">
-                          {categoryMap[p.category_id]}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-2 mb-4">
-                      <span className="text-lg font-bold" style={{ color: "var(--brand-text)" }}>
-                        {currency} {finalPrice.toLocaleString()}
-                      </span>
-                      {hasDiscount && (
-                        <>
-                          <span className="text-sm opacity-45 line-through">
-                            {currency} {Number(p.price).toLocaleString()}
-                          </span>
-                          <span
-                            className="text-white text-xs font-bold px-2 py-0.5 rounded"
-                            style={{ backgroundColor: "var(--brand-accent)" }}
-                          >
-                            -{discountPercent}%
-                          </span>
-                        </>
-                      )}
-                    </div>
-
-                    <div className="mb-4">
-                      <span
-                        className={`inline-block text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded ${
-                          p.stock > 0
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-red-50 text-red-700"
-                        }`}
-                      >
-                        {p.stock > 0 ? `In Stock (${p.stock} available)` : "Out of Stock"}
-                      </span>
-                    </div>
-
-                    {p.short_desc && (
-                      <p className="text-sm opacity-75 leading-relaxed mb-5">{p.short_desc}</p>
-                    )}
-
-                    {/* Quantity + Actions */}
-                    <div className="mt-auto space-y-2.5">
-                      {p.stock > 0 && (
-                        <div className="flex items-center gap-3 mb-2">
-                          <span className="text-xs uppercase tracking-wider font-medium opacity-70">
-                            Qty
-                          </span>
-                          <div
-                            className="flex items-center border rounded-lg"
-                            style={{
-                              borderColor:
-                                "color-mix(in srgb, var(--brand-text) 25%, transparent)",
-                            }}
-                          >
-                            <button
-                              onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
-                              className="px-3 py-1.5 text-sm"
-                            >
-                              -
-                            </button>
-                            <span className="px-3 py-1.5 text-sm font-semibold">{detailQty}</span>
-                            <button
-                              onClick={() => setDetailQty((q) => Math.min(p.stock, q + 1))}
-                              className="px-3 py-1.5 text-sm"
-                            >
-                              +
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      <button
-                        disabled={p.stock <= 0}
-                        onClick={() => {
-                          addToCart(p, detailQty);
-                          setSelectedProduct(null);
-                        }}
-                        className="w-full disabled:opacity-40 text-white py-3 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition hover:opacity-90"
-                        style={{ backgroundColor: "var(--brand-primary)" }}
-                      >
-                        <ShoppingBag className="w-4 h-4" />
-                        {p.stock > 0 ? "Add to Cart" : "Out of Stock"}
-                      </button>
-
-                      {p.stock > 0 && (
-                        <a
-                          href={`https://wa.me/${whatsappNumber}?text=${waText}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="w-full border border-emerald-600 text-emerald-700 hover:bg-emerald-600 hover:text-white py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition"
-                        >
-                          <MessageCircle className="w-4 h-4" />
-                          Order on WhatsApp
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
+        {/* Multi-Image Product Detail Modal (No WhatsApp Button) */}
+        <ProductDetailModal
+          product={selectedProduct}
+          categories={categories}
+          onClose={() => setSelectedProduct(null)}
+        />
       </div>
     </div>
   );

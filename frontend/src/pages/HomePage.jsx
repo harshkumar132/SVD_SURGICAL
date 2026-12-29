@@ -9,13 +9,12 @@ import {
   Mail,
   Phone,
   ShieldCheck,
-  ShoppingBag,
   Truck,
-  X,
   Zap,
 } from "lucide-react";
 import { apiRequest } from "../api/client";
 import { useStore } from "../context/StoreContext";
+import ProductDetailModal from "../components/ProductDetailModal";
 
 export default function HomePage() {
   const { settings, addToCart } = useStore();
@@ -66,26 +65,24 @@ export default function HomePage() {
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([
-      apiRequest("/categories").catch(() => []),
-      apiRequest("/products").catch(() => []),
-      apiRequest("/brands").catch(() => []),
+    Promise.allSettled([
+      apiRequest("/categories"),
+      apiRequest("/products"),
+      apiRequest("/brands"),
     ])
-      .then(([catData, prodData, brandData]) => {
-        setCategories(Array.isArray(catData) ? catData : []);
-        setProducts(Array.isArray(prodData) ? prodData : []);
-        setBrands(Array.isArray(brandData) ? brandData : []);
+      .then(([catRes, prodRes, brandRes]) => {
+        setCategories(
+          catRes.status === "fulfilled" && Array.isArray(catRes.value) ? catRes.value : []
+        );
+        setProducts(
+          prodRes.status === "fulfilled" && Array.isArray(prodRes.value) ? prodRes.value : []
+        );
+        setBrands(
+          brandRes.status === "fulfilled" && Array.isArray(brandRes.value) ? brandRes.value : []
+        );
       })
       .finally(() => setLoading(false));
   }, []);
-
-  const categoryMap = useMemo(() => {
-    const m = {};
-    categories.forEach((c) => {
-      m[c.id] = c.name;
-    });
-    return m;
-  }, [categories]);
 
   const showcaseProducts = useMemo(() => {
     const list =
@@ -292,7 +289,7 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* 2. AUTO-SLIDING BANNERS (Exact same layout as screenshot) */}
+      {/* 2. AUTO-SLIDING BANNERS */}
       {banners.length > 0 && (
         <section
           className="relative w-full overflow-hidden"
@@ -595,81 +592,12 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Product Quick-View Modal */}
-      {quickProduct && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
-          onClick={() => setQuickProduct(null)}
-        >
-          <div
-            className="rounded-2xl max-w-2xl w-full overflow-hidden grid grid-cols-1 sm:grid-cols-2 relative shadow-2xl"
-            style={{ backgroundColor: "var(--brand-surface)", color: "var(--brand-text)" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={() => setQuickProduct(null)}
-              className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full text-white flex items-center justify-center"
-              style={{ backgroundColor: "var(--brand-primary)" }}
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <div className="aspect-square" style={{ backgroundColor: "var(--brand-bg)" }}>
-              {quickProduct.images?.[0] ? (
-                <img
-                  src={quickProduct.images[0]}
-                  alt={quickProduct.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center opacity-50 text-xs">
-                  No Image
-                </div>
-              )}
-            </div>
-            <div className="p-5 flex flex-col">
-              <div
-                className="text-[11px] uppercase tracking-wider font-black"
-                style={{ color: "var(--brand-accent)" }}
-              >
-                {quickProduct.brand}{" "}
-                {categoryMap[quickProduct.category_id]
-                  ? `• ${categoryMap[quickProduct.category_id]}`
-                  : ""}
-              </div>
-              <h3 className="text-lg font-black mt-1" style={{ color: "var(--brand-text)" }}>
-                {quickProduct.name}
-              </h3>
-              <div className="flex items-center gap-2 mt-2">
-                <span className="text-xl font-black" style={{ color: "var(--brand-text)" }}>
-                  {currency}{" "}
-                  {Number(quickProduct.discount_price || quickProduct.price).toLocaleString()}
-                </span>
-                {quickProduct.discount_price &&
-                  Number(quickProduct.discount_price) < Number(quickProduct.price) && (
-                    <span className="text-sm opacity-45 line-through">
-                      {currency} {Number(quickProduct.price).toLocaleString()}
-                    </span>
-                  )}
-              </div>
-              <p className="text-xs opacity-70 mt-3 leading-relaxed">
-                {quickProduct.short_desc || "Certified medical & surgical equipment."}
-              </p>
-              <button
-                disabled={quickProduct.stock <= 0}
-                onClick={() => {
-                  addToCart(quickProduct, 1);
-                  setQuickProduct(null);
-                }}
-                className="mt-auto w-full disabled:opacity-40 text-white font-black uppercase py-3 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition hover:opacity-90"
-                style={{ backgroundColor: "var(--brand-primary)" }}
-              >
-                <ShoppingBag className="w-4 h-4" />
-                {quickProduct.stock > 0 ? "Add to Cart" : "Out of Stock"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Multi-Image Product Quick-View Modal (No WhatsApp Button) */}
+      <ProductDetailModal
+        product={quickProduct}
+        categories={categories}
+        onClose={() => setQuickProduct(null)}
+      />
     </div>
   );
 }
