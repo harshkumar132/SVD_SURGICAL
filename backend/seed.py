@@ -1,4 +1,5 @@
 import asyncio
+import os
 from datetime import datetime, timezone
 from motor.motor_asyncio import AsyncIOMotorClient
 from app.config import settings
@@ -6,38 +7,50 @@ from app.security import hash_password
 
 
 async def seed():
+    admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
+    admin_password = os.getenv("ADMIN_PASSWORD", "").strip()
+
     client = AsyncIOMotorClient(settings.mongodb_uri)
     db = client[settings.database_name]
 
-    # Default admin user
-    if not await db.users.find_one({"email": "admin@medcoresurgical.com"}):
-        await db.users.insert_one({
-            "email": "admin@medcoresurgical.com",
-            "name": "Shop Owner",
-            "role": "admin",
-            "password_hash": hash_password("admin123"),
-        })
+    # Default admin user (read strictly from environment variables)
+    if admin_email:
+        if not await db.users.find_one({"email": admin_email}):
+            if not admin_password:
+                client.close()
+                raise RuntimeError("ADMIN_PASSWORD environment variable is required to create the admin user.")
+            await db.users.insert_one({
+                "email": admin_email,
+                "name": "Shop Owner",
+                "role": "admin",
+                "password_hash": hash_password(admin_password),
+            })
+            print(f"Created admin user: {admin_email}")
+        else:
+            print(f"Admin user already exists: {admin_email}")
+    else:
+        print("Skipping admin creation (ADMIN_EMAIL not set).")
 
     # Shop settings
     await db.settings.update_one(
         {"key": "main"},
         {"$setOnInsert": {
             "key": "main",
-            "shop_name": "MedCore Surgical",
+            "shop_name": "SVD Surgical",
             "tagline": "Precision Medical & Surgical Supplies",
-            "phone": "+92 300 5550192",
-            "whatsapp": "923005550192",
-            "email": "sales@medcoresurgical.example",
+            "phone": "03161397481",
+            "whatsapp": "923161397481",
+            "email": "harshrohra573@gmail.com",
             "address": "Plot 14, Medical Supply Plaza, Station Road, Sukkur, Pakistan",
             "currency": "PKR",
-            "delivery_fee": 350,
+            "delivery_fee": 200,
             "free_delivery_min": 15000,
             "delivery_time": "2-4 working days nationwide",
             "low_stock_threshold": 10,
             "payment_methods": [
                 {"id": "cod", "label": "Cash on Delivery (COD)", "enabled": True, "instructions": "Pay on delivery."},
-                {"id": "bank", "label": "Bank Transfer", "enabled": True, "instructions": "Share receipt on WhatsApp."},
-                {"id": "wallet", "label": "EasyPaisa / JazzCash", "enabled": True, "instructions": "Details shared via WhatsApp."},
+                {"id": "bank", "label": "Bank Transfer", "enabled": True, "instructions": "Share receipt on email."},
+                {"id": "wallet", "label": "EasyPaisa / JazzCash", "enabled": True, "instructions": "Details shared via email."},
             ],
         }},
         upsert=True,
