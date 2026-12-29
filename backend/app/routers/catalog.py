@@ -33,8 +33,10 @@ async def create_category(payload: CategoryCreate):
 
 @router.put("/categories/{cat_id}", dependencies=[Depends(get_current_admin)])
 async def update_category(cat_id: str, payload: CategoryCreate):
+    if not ObjectId.is_valid(cat_id):
+        raise HTTPException(status_code=400, detail="Invalid category ID")
     db = get_db()
-    await db.categories.update_one({"_id": ObjectId(cat_id)}, {"$set": payload.model_dump()})
+    await db.categories.update_one({"_id": ObjectId(cat_id)}, {"$set": payload.model_dump(exclude_unset=True)})
     doc = await db.categories.find_one({"_id": ObjectId(cat_id)})
     if not doc:
         raise HTTPException(status_code=404, detail="Category not found")
@@ -43,6 +45,8 @@ async def update_category(cat_id: str, payload: CategoryCreate):
 
 @router.delete("/categories/{cat_id}", dependencies=[Depends(get_current_admin)])
 async def delete_category(cat_id: str):
+    if not ObjectId.is_valid(cat_id):
+        raise HTTPException(status_code=400, detail="Invalid category ID")
     db = get_db()
     if await db.products.count_documents({"category_id": cat_id}) > 0:
         raise HTTPException(status_code=400, detail="Cannot delete category with assigned products")
@@ -76,11 +80,12 @@ async def list_products(
         if max_price is not None:
             query["price"] = {"$lte": max_price}
         if search:
+            safe_search = re.escape(search)
             query["$or"] = [
-                {"name": {"$regex": search, "$options": "i"}},
-                {"brand": {"$regex": search, "$options": "i"}},
-                {"model": {"$regex": search, "$options": "i"}},
-                {"short_desc": {"$regex": search, "$options": "i"}},
+                {"name": {"$regex": safe_search, "$options": "i"}},
+                {"brand": {"$regex": safe_search, "$options": "i"}},
+                {"model": {"$regex": safe_search, "$options": "i"}},
+                {"short_desc": {"$regex": safe_search, "$options": "i"}},
             ]
 
         sort_spec = [("featured", -1), ("created_at", -1)]
@@ -93,7 +98,6 @@ async def list_products(
         elif sort == "best":
             sort_spec = [("sold", -1)]
 
-        # Sirf 1 cover image (images[0]) bhejein taake Vercel 4.5MB limit cross na ho
         projection = None if include_all_images else {"images": {"$slice": 1}}
 
         cursor = (
@@ -123,6 +127,7 @@ async def get_product(product_id: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to load product: {str(e)}")
 
+
 @router.post("/products", dependencies=[Depends(get_current_admin)])
 async def create_product(payload: ProductCreate):
     db = get_db()
@@ -135,8 +140,13 @@ async def create_product(payload: ProductCreate):
 
 @router.put("/products/{product_id}", dependencies=[Depends(get_current_admin)])
 async def update_product(product_id: str, payload: ProductCreate):
+    if not ObjectId.is_valid(product_id):
+        raise HTTPException(status_code=400, detail="Invalid product ID")
     db = get_db()
-    await db.products.update_one({"_id": ObjectId(product_id)}, {"$set": payload.model_dump()})
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    await db.products.update_one({"_id": ObjectId(product_id)}, {"$set": updates})
     doc = await db.products.find_one({"_id": ObjectId(product_id)})
     if not doc:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -145,6 +155,8 @@ async def update_product(product_id: str, payload: ProductCreate):
 
 @router.patch("/products/{product_id}/stock", dependencies=[Depends(get_current_admin)])
 async def update_stock(product_id: str, payload: StockUpdate):
+    if not ObjectId.is_valid(product_id):
+        raise HTTPException(status_code=400, detail="Invalid product ID")
     db = get_db()
     await db.products.update_one({"_id": ObjectId(product_id)}, {"$set": {"stock": payload.stock}})
     doc = await db.products.find_one({"_id": ObjectId(product_id)})
@@ -155,6 +167,8 @@ async def update_stock(product_id: str, payload: StockUpdate):
 
 @router.delete("/products/{product_id}", dependencies=[Depends(get_current_admin)])
 async def delete_product(product_id: str):
+    if not ObjectId.is_valid(product_id):
+        raise HTTPException(status_code=400, detail="Invalid product ID")
     db = get_db()
     await db.products.delete_one({"_id": ObjectId(product_id)})
     return {"deleted": True}
@@ -180,6 +194,8 @@ async def create_brand(payload: BrandCreate):
 
 @router.put("/brands/{brand_id}", dependencies=[Depends(get_current_admin)])
 async def update_brand(brand_id: str, payload: BrandCreate):
+    if not ObjectId.is_valid(brand_id):
+        raise HTTPException(status_code=400, detail="Invalid brand ID")
     db = get_db()
     name = payload.name.strip()
     description = (payload.description or "").strip()
@@ -195,6 +211,8 @@ async def update_brand(brand_id: str, payload: BrandCreate):
 
 @router.delete("/brands/{brand_id}", dependencies=[Depends(get_current_admin)])
 async def delete_brand(brand_id: str):
+    if not ObjectId.is_valid(brand_id):
+        raise HTTPException(status_code=400, detail="Invalid brand ID")
     db = get_db()
     await db.brands.delete_one({"_id": ObjectId(brand_id)})
     return {"deleted": True}

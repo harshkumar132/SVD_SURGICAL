@@ -1,5 +1,5 @@
 import os
-import random
+import secrets
 import smtplib
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -9,6 +9,7 @@ from ..schemas import LoginRequest
 from ..security import create_access_token, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
+MAX_OTP_ATTEMPTS = 5
 
 
 def send_admin_otp_email(to_email: str, otp: str) -> None:
@@ -58,13 +59,12 @@ async def login(payload: LoginRequest):
 
     otp = (payload.otp or "").strip()
 
-    # Step 1: Password OK, no OTP yet -> send 6-digit code to admin email
     if not otp:
-        code = str(random.randint(100000, 999999))
+        code = str(secrets.randbelow(900000) + 100000)
         expires_at = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
         await db.admin_otps.update_one(
             {"email": email},
-            {"$set": {"email": email, "otp": code, "expires_at": expires_at}},
+            {"$set": {"email": email, "otp": code, "expires_at": expires_at, "attempts": 0}},
             upsert=True,
         )
         send_admin_otp_email(email, code)
@@ -73,12 +73,18 @@ async def login(payload: LoginRequest):
             "message": f"6-digit security code sent to {email}",
         }
 
-    # Step 2: Verify OTP
     otp_doc = await db.admin_otps.find_one({"email": email})
-    if not otp_doc or otp_doc.get("otp") != otp:
+    if not otp_doc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid verification code",
+            detail="No active code found. Please sign in again.",
+        )
+
+    if otp_doc.get("attempts", 0) >= MAX_OTP_ATTEMPTS:
+        await db.admin_otps.delete_one({"email": email})
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many wrong attempts. Please sign in again to get a new code.",
         )
 
     expires_at = otp_doc.get("expires_at")
@@ -94,6 +100,13 @@ async def login(payload: LoginRequest):
             raise
         except Exception:
             pass
+
+    if otp_doc.get("otp") != otp:
+        await db.admin_otps.update_one({"email": email}, {"$inc": {"attempts": 1}})
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid verification code",
+        )
 
     await db.admin_otps.delete_one({"email": email})
     token = create_access_token({"sub": user["email"], "role": user.get("role", "admin")})

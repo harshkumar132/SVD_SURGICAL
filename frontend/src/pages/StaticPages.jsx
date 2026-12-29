@@ -30,7 +30,7 @@ function BrandsView() {
     setLoading(true);
     Promise.all([
       apiRequest("/brands").catch(() => []),
-      apiRequest("/products").catch(() => []),
+      apiRequest("/products?limit=20").catch(() => []),
     ])
       .then(([brandData, prodData]) => {
         setBrands(Array.isArray(brandData) ? brandData : []);

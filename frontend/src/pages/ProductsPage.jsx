@@ -43,7 +43,7 @@ export default function ProductsPage() {
   useEffect(() => {
     setLoading(true);
     Promise.allSettled([
-      apiRequest("/products"),
+      apiRequest("/products?limit=20"),
       apiRequest("/categories"),
       apiRequest("/brands"),
     ])

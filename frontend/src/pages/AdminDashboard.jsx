@@ -62,7 +62,6 @@ function titleCase(str) {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-// Always returns ONLY the city name (never full address)
 function getOrderCity(o) {
   if (o.city && String(o.city).trim()) {
     const cleaned = String(o.city).split(",")[0].trim();
@@ -135,7 +134,7 @@ export default function AdminDashboard() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
-  const [loginStep, setLoginStep] = useState("credentials"); // "credentials" | "otp"
+  const [loginStep, setLoginStep] = useState("credentials");
   const [loginOtp, setLoginOtp] = useState("");
   const [loginInfo, setLoginInfo] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
@@ -165,7 +164,7 @@ export default function AdminDashboard() {
   const [newAdminEmail, setNewAdminEmail] = useState("");
   const [newAdminPassword, setNewAdminPassword] = useState("");
 
-  // Settings form (Home Page + Theme + Banners + Slide Timer)
+  // Settings form
   const [shopForm, setShopForm] = useState({
     shop_name: "SVD Surgical",
     tagline: "Precision Medical & Surgical Supplies",
@@ -223,10 +222,10 @@ export default function AdminDashboard() {
     try {
       const [sumData, catData, brandData, prodData, ordData, adminData, analData] = await Promise.all([
         apiRequest("/admin/dashboard", { auth: true }),
-        apiRequest("/categories"),
+        apiRequest("/categories").catch(() => []),
         apiRequest("/brands").catch(() => []),
-        apiRequest("/products"),
-        apiRequest("/orders", { auth: true }),
+        apiRequest("/products?limit=20").catch(() => []),
+        apiRequest("/orders", { auth: true }).catch(() => []),
         apiRequest("/admin/users", { auth: true }).catch(() => []),
         apiRequest("/admin/reports/analytics", { auth: true }).catch(() => ({ monthly_sales: [], city_sales: [] })),
       ]);
@@ -300,7 +299,6 @@ export default function AdminDashboard() {
     setTimeout(() => setMsg(""), 3000);
   }
 
-  // Lookup maps
   const categoryMap = useMemo(() => {
     const m = {};
     categories.forEach((c) => {
@@ -317,7 +315,6 @@ export default function AdminDashboard() {
     return m;
   }, [products]);
 
-  // --- PDF / Print Inventory Report ---
   function handlePrintInventory() {
     const now = new Date().toLocaleString();
     const lowCount = products.filter((p) => Number(p.stock) > 0 && Number(p.stock) <= lowStockThreshold).length;
@@ -369,7 +366,6 @@ export default function AdminDashboard() {
     );
   }
 
-  // --- Print Shipping / Transport Slip for an Order ---
   function handlePrintOrder(o) {
     const city = getOrderCity(o);
     const itemsHtml = (o.items || [])
@@ -436,7 +432,6 @@ export default function AdminDashboard() {
     );
   }
 
-  // --- Multiple Image Upload ---
   async function handleMultipleImageUpload(e) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
@@ -473,7 +468,6 @@ export default function AdminDashboard() {
     }));
   }
 
-  // --- Product Save / Edit / Delete ---
   async function handleSaveProduct(e) {
     e.preventDefault();
     const finalImages = [...(form.images || [])];
@@ -522,25 +516,33 @@ export default function AdminDashboard() {
     }
   }
 
-  function startEditProduct(p) {
-    setEditingId(p.id);
-    setForm({
-      name: p.name || "",
-      category_id: p.category_id || "",
-      brand: p.brand || "",
-      model: p.model || "",
-      price: String(p.price ?? ""),
-      discount_price: p.discount_price ? String(p.discount_price) : "",
-      stock: String(p.stock ?? 0),
-      short_desc: p.short_desc || "",
-      imageUrl: "",
-      images: Array.isArray(p.images) ? p.images : [],
-      featured: Boolean(p.featured),
-      best_seller: Boolean(p.best_seller),
-      new_arrival: Boolean(p.new_arrival),
-    });
-    setTab("products");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  async function startEditProduct(p) {
+    try {
+      const fullProduct = await apiRequest(`/products/${p.id}`);
+      setEditingId(fullProduct.id);
+      setForm({
+        name: fullProduct.name || "",
+        category_id: fullProduct.category_id || categories[0]?.id || "",
+        brand: fullProduct.brand || brands[0]?.name || "",
+        model: fullProduct.model || "",
+        price: fullProduct.price !== undefined && fullProduct.price !== null ? String(fullProduct.price) : "",
+        discount_price:
+          fullProduct.discount_price !== undefined && fullProduct.discount_price !== null
+            ? String(fullProduct.discount_price)
+            : "",
+        stock: fullProduct.stock !== undefined && fullProduct.stock !== null ? String(fullProduct.stock) : "0",
+        short_desc: fullProduct.short_desc || "",
+        imageUrl: "",
+        images: Array.isArray(fullProduct.images) ? [...fullProduct.images] : [],
+        featured: Boolean(fullProduct.featured),
+        best_seller: Boolean(fullProduct.best_seller),
+        new_arrival: Boolean(fullProduct.new_arrival),
+      });
+      setTab("products");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      notify("Could not load full product details");
+    }
   }
 
   async function handleDeleteProduct(id) {
@@ -560,7 +562,6 @@ export default function AdminDashboard() {
     loadAll();
   }
 
-  // --- Categories ---
   async function handleAddCategory(e) {
     e.preventDefault();
     if (!newCatName.trim()) return;
@@ -581,7 +582,6 @@ export default function AdminDashboard() {
     loadAll();
   }
 
-  // --- Brands ---
   async function handleAddBrand(e) {
     e.preventDefault();
     if (!newBrandName.trim()) return;
@@ -605,15 +605,18 @@ export default function AdminDashboard() {
     loadAll();
   }
 
-  // --- Orders ---
   async function handleStatusChange(orderId, status) {
-    await apiRequest(`/orders/${orderId}/status`, {
-      method: "PATCH",
-      auth: true,
-      body: { status },
-    });
-    notify("Order status updated");
-    loadAll();
+    try {
+      await apiRequest(`/orders/${orderId}/status`, {
+        method: "PATCH",
+        auth: true,
+        body: { status },
+      });
+      notify("Order status updated");
+      loadAll();
+    } catch (err) {
+      notify(err.message || "Failed to update order status");
+    }
   }
 
   const cityOptions = useMemo(() => {
@@ -630,7 +633,6 @@ export default function AdminDashboard() {
     });
   }, [orders, cityFilter, statusFilter]);
 
-  // --- Analytics Graphs ---
   const cityChartData = useMemo(() => {
     const map = {};
     orders.forEach((o) => {
@@ -690,7 +692,6 @@ export default function AdminDashboard() {
     return Object.entries(map).map(([month, sales]) => ({ month, sales }));
   }, [analytics, orders]);
 
-  // --- Admins ---
   async function handleAddAdmin(e) {
     e.preventDefault();
     try {
@@ -714,7 +715,6 @@ export default function AdminDashboard() {
     loadAll();
   }
 
-  // --- Settings ---
   async function handleSaveSettings(e) {
     e.preventDefault();
     setSavingSettings(true);
@@ -739,7 +739,6 @@ export default function AdminDashboard() {
     }
   }
 
-  // 2FA Protected Admin Login Screen
   if (!token) {
     return (
       <div className="max-w-md mx-auto my-16 p-6 bg-white border border-slate-200 rounded-2xl shadow-sm">
@@ -982,7 +981,6 @@ export default function AdminDashboard() {
               className="border border-slate-300 rounded-xl px-3 py-2 text-sm md:col-span-2"
             />
 
-            {/* Featured / Best Seller / New Arrival Checkboxes */}
             <div className="md:col-span-3 flex flex-wrap gap-5 text-xs font-semibold text-slate-700">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -1010,7 +1008,6 @@ export default function AdminDashboard() {
               </label>
             </div>
 
-            {/* Multiple Image Upload */}
             <div className="md:col-span-3 border border-dashed border-slate-300 rounded-xl p-4 space-y-3 bg-slate-50">
               <div>
                 <h4 className="text-xs font-bold text-slate-900">Product Images</h4>
@@ -1020,7 +1017,7 @@ export default function AdminDashboard() {
                   <strong>500 KB</strong> • Plain white/light background.
                 </p>
               </div>
-            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <label className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer">
                   {uploadingImgs ? "Uploading..." : "+ Upload Multiple Images"}
                   <input
@@ -1075,7 +1072,11 @@ export default function AdminDashboard() {
                   type="button"
                   onClick={() => {
                     setEditingId(null);
-                    setForm(EMPTY_FORM);
+                    setForm({
+                      ...EMPTY_FORM,
+                      category_id: categories[0]?.id || "",
+                      brand: brands[0]?.name || "",
+                    });
                   }}
                   className="border border-slate-300 px-4 py-2.5 rounded-xl text-sm"
                 >
@@ -1097,7 +1098,7 @@ export default function AdminDashboard() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm truncate">{p.name}</div>
-                  <div className="text-xs text-slate-500">{p.brand} • {p.images?.length || 0} img(s)</div>
+                  <div className="text-xs text-slate-500">{p.brand}</div>
                   <div className="text-xs font-bold text-teal-700">
                     {currency} {Number(p.discount_price || p.price).toLocaleString()} • Stock: {p.stock}
                   </div>
@@ -1517,7 +1518,6 @@ export default function AdminDashboard() {
             />
           </div>
 
-          {/* --- Website Theme (Global Colors & Font) --- */}
           <div className="md:col-span-2 pt-4 mt-2 border-t border-slate-200">
             <h3 className="text-base font-bold text-slate-900">Website Theme (Colors & Font)</h3>
             <p className="text-xs text-slate-500">
@@ -1579,7 +1579,6 @@ export default function AdminDashboard() {
             </select>
           </div>
 
-          {/* --- Home Page Banners (Recommended: 1600x800 px) --- */}
           <div className="md:col-span-2 pt-4 mt-2 border-t border-slate-200 space-y-3">
             <div>
               <h3 className="text-base font-bold text-slate-900">Home Page Banners</h3>
@@ -1682,7 +1681,6 @@ export default function AdminDashboard() {
             )}
           </div>
 
-          {/* --- Home Page Texts (Announcement & Bulk Banner) --- */}
           <div className="md:col-span-2 pt-4 mt-2 border-t border-slate-200">
             <h3 className="text-base font-bold text-slate-900">Home Page Texts</h3>
             <p className="text-xs text-slate-500">

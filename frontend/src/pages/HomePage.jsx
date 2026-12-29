@@ -67,7 +67,7 @@ export default function HomePage() {
     setLoading(true);
     Promise.allSettled([
       apiRequest("/categories"),
-      apiRequest("/products"),
+      apiRequest("/products?limit=20"),
       apiRequest("/brands"),
     ])
       .then(([catRes, prodRes, brandRes]) => {

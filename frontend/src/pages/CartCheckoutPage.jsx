@@ -33,8 +33,7 @@ export default function CartCheckoutPage() {
   const [billingAddress, setBillingAddress] = useState("");
   const [notes, setNotes] = useState("");
 
-  // OTP Verification Step
-  const [step, setStep] = useState("form"); // "form" | "otp" | "done"
+  const [step, setStep] = useState("form");
   const [otp, setOtp] = useState("");
   const [otpMsg, setOtpMsg] = useState("");
 
@@ -70,7 +69,14 @@ export default function CartCheckoutPage() {
   }, 0);
 
   const qualifiesFree = subtotal >= freeMin;
-  const shippingFee = qualifiesFree || shippingChoice === "free" ? 0 : flatFee;
+
+  useEffect(() => {
+    if (!qualifiesFree && shippingChoice === "free") {
+      setShippingChoice("flat");
+    }
+  }, [qualifiesFree, shippingChoice]);
+
+  const shippingFee = qualifiesFree ? 0 : flatFee;
   const total = subtotal + shippingFee;
 
   async function sendOtp(e) {
@@ -79,7 +85,6 @@ export default function CartCheckoutPage() {
     setError("");
     setOtpMsg("");
 
-    // Strict mandatory validation before sending OTP
     if (!email.trim() || !email.includes("@")) {
       setError("Please enter a valid email address.");
       return;
@@ -191,7 +196,6 @@ export default function CartCheckoutPage() {
     }
   }
 
-  // STEP 3: Order Confirmed
   if (step === "done" && placedOrder) {
     return (
       <div className="max-w-xl mx-auto px-4 py-14">
@@ -246,7 +250,6 @@ export default function CartCheckoutPage() {
     );
   }
 
-  // Empty Cart
   if (!cart.length) {
     return (
       <div className="max-w-lg mx-auto px-4 py-16 text-center space-y-4">
@@ -263,7 +266,6 @@ export default function CartCheckoutPage() {
     );
   }
 
-  // STEP 2: Enter 6-Digit Email Verification Code
   if (step === "otp") {
     return (
       <div className="max-w-md mx-auto px-4 py-14">
@@ -336,7 +338,6 @@ export default function CartCheckoutPage() {
     );
   }
 
-  // STEP 1: Checkout Form
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -347,7 +348,6 @@ export default function CartCheckoutPage() {
             </div>
           )}
 
-          {/* Contact */}
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-slate-900">Contact</h2>
             <div>
@@ -374,7 +374,6 @@ export default function CartCheckoutPage() {
             </label>
           </section>
 
-          {/* Delivery */}
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-slate-900">Delivery</h2>
             <select
@@ -412,7 +411,6 @@ export default function CartCheckoutPage() {
               </div>
             </div>
 
-            {/* Mandatory Full Delivery Address */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Full Delivery Address <span className="text-red-500">*</span>
@@ -479,33 +477,32 @@ export default function CartCheckoutPage() {
             </label>
           </section>
 
-          {/* Shipping Method */}
           <section className="space-y-2.5">
             <h2 className="text-base font-bold text-slate-900">Shipping method</h2>
             <div className="border border-slate-300 rounded-lg overflow-hidden divide-y divide-slate-200">
-              <label className={`flex items-center justify-between p-3.5 text-sm cursor-pointer ${shippingChoice === "flat" && !qualifiesFree ? "bg-blue-50/70" : ""}`}>
-                <span className="flex items-center gap-2.5">
-                  <input
-                    type="radio"
-                    name="shipping"
-                    checked={shippingChoice === "flat" && !qualifiesFree}
-                    onChange={() => setShippingChoice("flat")}
-                    className="accent-blue-600"
-                  />
-                  <span>Standard Delivery ({settings?.delivery_time || "2-4 working days"})</span>
-                </span>
-                <span className="font-semibold">
-                  {qualifiesFree ? "FREE" : `${currency} ${flatFee.toLocaleString()}`}
-                </span>
-              </label>
-
-              {qualifiesFree && (
+              {!qualifiesFree ? (
+                <label className="flex items-center justify-between p-3.5 text-sm bg-blue-50/70 cursor-pointer">
+                  <span className="flex items-center gap-2.5">
+                    <input
+                      type="radio"
+                      name="shipping"
+                      checked
+                      onChange={() => setShippingChoice("flat")}
+                      className="accent-blue-600"
+                    />
+                    <span>Standard Delivery ({settings?.delivery_time || "2-4 working days"})</span>
+                  </span>
+                  <span className="font-semibold">
+                    {currency} {flatFee.toLocaleString()}
+                  </span>
+                </label>
+              ) : (
                 <label className="flex items-center justify-between p-3.5 text-sm bg-emerald-50/70 cursor-pointer">
                   <span className="flex items-center gap-2.5">
                     <input
                       type="radio"
                       name="shipping"
-                      checked={qualifiesFree}
+                      checked
                       onChange={() => setShippingChoice("free")}
                       className="accent-emerald-600"
                     />
@@ -517,7 +514,6 @@ export default function CartCheckoutPage() {
             </div>
           </section>
 
-          {/* Payment */}
           <section className="space-y-2.5">
             <div>
               <h2 className="text-base font-bold text-slate-900">Payment</h2>
@@ -548,7 +544,6 @@ export default function CartCheckoutPage() {
             </div>
           </section>
 
-          {/* Billing Address */}
           <section className="space-y-2.5">
             <h2 className="text-base font-bold text-slate-900">Billing address</h2>
             <div className="border border-slate-300 rounded-lg overflow-hidden divide-y divide-slate-200">
@@ -605,7 +600,6 @@ export default function CartCheckoutPage() {
           </button>
         </form>
 
-        {/* Right: Order Summary */}
         <aside className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
           <h2 className="text-base font-bold text-slate-900">
             Your Order ({cart.reduce((s, i) => s + Number(i.qty || 1), 0)})

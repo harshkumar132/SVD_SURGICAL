@@ -1,5 +1,5 @@
 import os
-import random
+import secrets
 import smtplib
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -11,6 +11,7 @@ from ..schemas import OrderCreate, OrderStatusUpdate, OtpRequest
 from ..security import get_current_admin
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
+MAX_OTP_ATTEMPTS = 5
 
 
 def serialize(doc: dict) -> dict:
@@ -154,12 +155,12 @@ async def request_order_otp(payload: OtpRequest):
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
 
     shop_settings = await db.settings.find_one({"key": "main"}) or {"shop_name": "SVD Surgical"}
-    otp = str(random.randint(100000, 999999))
+    otp = str(secrets.randbelow(900000) + 100000)
     expires_at = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
 
     await db.order_otps.update_one(
         {"email": email},
-        {"$set": {"email": email, "otp": otp, "expires_at": expires_at}},
+        {"$set": {"email": email, "otp": otp, "expires_at": expires_at, "attempts": 0}},
         upsert=True,
     )
 
@@ -179,8 +180,12 @@ async def create_order(payload: OrderCreate):
         raise HTTPException(status_code=400, detail="Please enter the 6-digit verification code sent to your email.")
 
     otp_doc = await db.order_otps.find_one({"email": email})
-    if not otp_doc or otp_doc.get("otp") != otp:
-        raise HTTPException(status_code=400, detail="Invalid verification code. Please check your email and try again.")
+    if not otp_doc:
+        raise HTTPException(status_code=400, detail="No active verification code found. Please request a new code.")
+
+    if otp_doc.get("attempts", 0) >= MAX_OTP_ATTEMPTS:
+        await db.order_otps.delete_one({"email": email})
+        raise HTTPException(status_code=429, detail="Too many wrong attempts. Please request a new verification code.")
 
     expires_at = otp_doc.get("expires_at")
     if expires_at:
@@ -194,6 +199,10 @@ async def create_order(payload: OrderCreate):
         except Exception:
             pass
 
+    if otp_doc.get("otp") != otp:
+        await db.order_otps.update_one({"email": email}, {"$inc": {"attempts": 1}})
+        raise HTTPException(status_code=400, detail="Invalid verification code. Please check your email and try again.")
+
     shop_settings = await db.settings.find_one({"key": "main"}) or {
         "shop_name": "SVD Surgical",
         "currency": "PKR",
@@ -204,65 +213,81 @@ async def create_order(payload: OrderCreate):
         "email": "harshrohra573@gmail.com",
     }
 
-    order_items = []
-    subtotal = 0.0
+    # Merge duplicate product_id entries so stock can't be oversold within a single order
+    qty_by_product: dict[str, int] = {}
     for item in payload.items:
-        prod = await db.products.find_one({"_id": ObjectId(item.product_id)})
-        if not prod:
-            raise HTTPException(status_code=404, detail=f"Product {item.product_id} not found")
-        if prod["stock"] < item.qty:
-            raise HTTPException(status_code=400, detail=f"Insufficient stock for {prod['name']}")
-        unit_price = (
-            prod.get("discount_price")
-            if prod.get("discount_price") and prod["discount_price"] < prod["price"]
-            else prod["price"]
+        if not ObjectId.is_valid(item.product_id):
+            raise HTTPException(status_code=400, detail=f"Invalid product ID: {item.product_id}")
+        qty_by_product[item.product_id] = qty_by_product.get(item.product_id, 0) + item.qty
+
+    order_items = []
+    deducted = []
+    subtotal = 0.0
+
+    try:
+        for pid, qty in qty_by_product.items():
+            prod = await db.products.find_one_and_update(
+                {"_id": ObjectId(pid), "stock": {"$gte": qty}},
+                {"$inc": {"stock": -qty, "sold": qty}},
+                return_document=True,
+            )
+            if not prod:
+                exists = await db.products.find_one({"_id": ObjectId(pid)})
+                if not exists:
+                    raise HTTPException(status_code=404, detail=f"Product {pid} not found")
+                raise HTTPException(status_code=400, detail=f"Insufficient stock for {exists['name']}")
+
+            deducted.append((pid, qty))
+            unit_price = (
+                prod["discount_price"]
+                if prod.get("discount_price") and prod["discount_price"] < prod["price"]
+                else prod["price"]
+            )
+            subtotal += unit_price * qty
+            order_items.append({
+                "product_id": pid,
+                "name": prod["name"],
+                "model": prod.get("model", ""),
+                "qty": qty,
+                "unit_price": unit_price,
+            })
+
+        delivery_fee = (
+            0.0
+            if subtotal >= shop_settings.get("free_delivery_min", 15000)
+            else float(shop_settings.get("delivery_fee", 200))
         )
-        subtotal += unit_price * item.qty
-        order_items.append({
-            "product_id": str(prod["_id"]),
-            "name": prod["name"],
-            "model": prod["model"],
-            "qty": item.qty,
-            "unit_price": unit_price,
-        })
+        date_part = datetime.now(timezone.utc).strftime("%Y%m%d")
+        order_id = f"ORD-{date_part}-{secrets.token_hex(3).upper()}"
 
-    delivery_fee = (
-        0.0
-        if subtotal >= shop_settings.get("free_delivery_min", 15000)
-        else float(shop_settings.get("delivery_fee", 200))
-    )
-    count = await db.orders.count_documents({})
-    order_id = f"ORD-{1001 + count}"
+        doc = {
+            "order_id": order_id,
+            "customer_name": payload.customer_name,
+            "email": email,
+            "verified": True,
+            "phone": payload.phone,
+            "address": payload.address,
+            "city": (payload.city or "").strip(),
+            "payment_method": payload.payment_method,
+            "notes": payload.notes,
+            "source": payload.source,
+            "items": order_items,
+            "subtotal": subtotal,
+            "delivery_fee": delivery_fee,
+            "total": subtotal + delivery_fee,
+            "status": "New",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        res = await db.orders.insert_one(doc)
+    except Exception:
+        for pid, qty in deducted:
+            await db.products.update_one(
+                {"_id": ObjectId(pid)},
+                {"$inc": {"stock": qty, "sold": -qty}},
+            )
+        raise
 
-    doc = {
-        "order_id": order_id,
-        "customer_name": payload.customer_name,
-        "email": email,
-        "verified": True,
-        "phone": payload.phone,
-        "address": payload.address,
-        "city": (payload.city or "").strip(),
-        "payment_method": payload.payment_method,
-        "notes": payload.notes,
-        "source": payload.source,
-        "items": order_items,
-        "subtotal": subtotal,
-        "delivery_fee": delivery_fee,
-        "total": subtotal + delivery_fee,
-        "status": "New",
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }
-    res = await db.orders.insert_one(doc)
-
-    # Consume OTP after successful order
     await db.order_otps.delete_one({"email": email})
-
-    # Deduct inventory and update sold count
-    for it in order_items:
-        await db.products.update_one(
-            {"_id": ObjectId(it["product_id"])},
-            {"$inc": {"stock": -it["qty"], "sold": it["qty"]}},
-        )
 
     doc["id"] = str(res.inserted_id)
     doc.pop("_id", None)
@@ -286,12 +311,37 @@ async def update_order_status(order_id: str, payload: OrderStatusUpdate):
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
-    if order["status"] != "Cancelled" and payload.status == "Cancelled":
+    old_status = order["status"]
+    new_status = payload.status
+
+    if old_status != "Cancelled" and new_status == "Cancelled":
         for it in order["items"]:
             await db.products.update_one(
                 {"_id": ObjectId(it["product_id"])},
-                {"$inc": {"stock": it["qty"]}},
+                {"$inc": {"stock": it["qty"], "sold": -it["qty"]}},
             )
 
-    await db.orders.update_one({"order_id": order_id}, {"$set": {"status": payload.status}})
+    elif old_status == "Cancelled" and new_status != "Cancelled":
+        deducted = []
+        try:
+            for it in order["items"]:
+                updated = await db.products.find_one_and_update(
+                    {"_id": ObjectId(it["product_id"]), "stock": {"$gte": it["qty"]}},
+                    {"$inc": {"stock": -it["qty"], "sold": it["qty"]}},
+                )
+                if not updated:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Not enough stock to restore order item: {it['name']}",
+                    )
+                deducted.append(it)
+        except Exception:
+            for it in deducted:
+                await db.products.update_one(
+                    {"_id": ObjectId(it["product_id"])},
+                    {"$inc": {"stock": it["qty"], "sold": -it["qty"]}},
+                )
+            raise
+
+    await db.orders.update_one({"order_id": order_id}, {"$set": {"status": new_status}})
     return serialize(await db.orders.find_one({"order_id": order_id}))
